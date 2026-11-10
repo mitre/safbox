@@ -35,6 +35,7 @@ export default defineConfig({
         items: [
           { text: 'Building SAFBox on Proxmox VE', link: '/guides/proxmox/build' },
           { text: 'Reaching the console (SPICE)', link: '/guides/proxmox/desktop' },
+          { text: 'Your own certificates', link: '/guides/own-certificates' },
         ],
       },
       {

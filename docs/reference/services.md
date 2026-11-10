@@ -277,7 +277,15 @@ export ANSIBLE_CONFIG=/usr/local/lib/safbox/firstboot/ansible.cfg
 ansible-playbook -c local -i localhost, /usr/local/lib/safbox/firstboot/firstboot.yml --tags renew -e clone_proxy_tls_renew_force=true
 ```
 
-**Your own certificate.** Replace `safbox.crt` and `safbox.key` in
+**Your own certificate.** [Putting your own certificates on a running
+SAFBox](../guides/own-certificates.md) walks through this step by step,
+with a check for each step. First trust your site's CA on the box.
+Heimdall and Vulcan reach Keycloak through the proxy, so they must trust
+the CA that signs the proxy's certificate, or sign-in through Keycloak
+stops working. Add the CA to `safbox_trust_bundles` and apply task group
+`safbox-site-config-ca-bundles` ([Site CA bundles](site-config.md)); it
+rebuilds the store and restarts `heimdall.service` and `vulcan.service`
+if they are running. Then replace `safbox.crt` and `safbox.key` in
 `/etc/safbox/tls/` with your certificate (PEM, with any intermediates
 after it) and unencrypted key, owned by root, the key mode 0600, then
 `systemctl restart safbox-proxy.service`. Its subject alternative names
@@ -287,11 +295,14 @@ certificate the local CA did not sign, and its log says it left a site's
 own certificate alone. Your site renews it: put the new pair in the same
 place and restart the proxy again before it expires (`safbox-proxy-3`
 fails once 14 days or fewer are left). Then retire the local CA, which
-nothing needs any more:
+nothing needs any more. Removing it restarts nothing, and Heimdall and
+Vulcan read the trust store only when they start, so restart them to stop
+them trusting it:
 
 ```
 rm -f /etc/safbox/ca/ca.key /etc/safbox/ca/ca.crt /etc/pki/ca-trust/source/anchors/local-ca-safbox-proxy.crt
 (umask 022; update-ca-trust extract)
+systemctl restart heimdall.service vulcan.service
 ```
 
 First boot trusts the local CA only while the proxy's certificate is one
@@ -301,8 +312,14 @@ system trust store as extracted (the bundle every client reads) verifies
 the certificate, and rebuilds the store when it does not. To go back to
 the box's own certificate, delete `safbox.crt` and `safbox.key`, run the
 `clone_proxy_tls` role again as root (`--tags proxy_tls`;
-[Running it again](appliance.md#first-boot)), and restart the proxy;
-it makes a new local CA if you retired the old one.
+[Running it again](appliance.md#first-boot)), and restart the proxy.
+It makes a new local CA if you retired the old one. The role restarts
+nothing but puts a new CA in the trust store, so then restart Heimdall
+and Vulcan too, to trust it:
+
+```
+systemctl restart safbox-proxy.service heimdall.service vulcan.service
+```
 
 **Rotating the local CA.** Replace the CA itself only when it must go:
 its key may have been copied, it nears the end of its ten years (the
@@ -310,16 +327,17 @@ renewal's log warns once it would expire before a new certificate), or
 `safbox_domain` changed, since the CA may sign only names under the
 domain it was made for (a renewal then stops without touching the
 certificate in use and says so). It is disruptive: every machine that
-imported the old CA must import the new one, and the applications, which
-read the box's trust store when they start, must be restarted to trust it.
-As root:
+imported the old CA must import the new one, and Heimdall and Vulcan,
+which read the box's trust store when they start, must be restarted to
+trust it. Keycloak does not read the box's trust store, so it needs no
+restart for this. As root:
 
 ```
 rm -f /etc/safbox/ca/ca.key /etc/safbox/ca/ca.crt /etc/safbox/tls/safbox.key /etc/safbox/tls/safbox.crt
 rm -f /etc/pki/ca-trust/source/anchors/local-ca-safbox-proxy.crt
 export ANSIBLE_CONFIG=/usr/local/lib/safbox/firstboot/ansible.cfg
 ansible-playbook -c local -i localhost, /usr/local/lib/safbox/firstboot/firstboot.yml --tags proxy_tls
-systemctl restart safbox-proxy.service heimdall-pod.service vulcan-pod.service keycloak-pod.service
+systemctl restart safbox-proxy.service heimdall.service vulcan.service
 ```
 
 The role makes a new CA and certificate and puts the new CA in the
@@ -592,8 +610,8 @@ FIPS module is the RHEL 9 one inside each image, not the host's RHEL 10
 module; that is documented here rather than recorded as a finding, because
 the containers run a FIPS provider under the host's policy. The proxy uses
 `ubi9/nginx-126` rather than upstream Heimdall's `nginx:alpine` for this
-reason: Alpine's OpenSSL has no FIPS provider. Each application container
-mounts the host's CA trust store read-only, so it trusts the same CAs as the
+reason: Alpine's OpenSSL has no FIPS provider. The Heimdall and Vulcan containers
+mount the host's CA trust store read-only, so they trust the same CAs as the
 host, a site's own included (see [Site CA bundles](site-config.md)).
 The three databases run the sclorg PostgreSQL 18 image built on CentOS
 Stream 9 (`quay.io/sclorg/postgresql-18-c9s`), in place of the upstream
