@@ -107,7 +107,7 @@ safbox_hardening_stig: true  # apply the RHEL 10 STIG with the pinned Ansible Lo
 # containers then trust. The DoD PKI bundle by default (owner decision,
 # 2026-10-16): every build downloads it from dl.dod.cyber.mil. Set the list
 # to [] in ansible/local.yml to build without it, or give the pinned file as
-# a local path on a network without that host (docs/reference/site-config.md). Each entry is a mapping:
+# a local path on a network without that host (docs/guides/trust-your-cas.md). Each entry is a mapping:
 #   name     lowercase letters, digits and hyphens; names the anchor files
 #   url      fetched by the box (https://...), or
 #   path     a file on the machine running Ansible (absolute path)
@@ -117,7 +117,7 @@ safbox_hardening_stig: true  # apply the RHEL 10 STIG with the pinned Ansible Lo
 #   member   for a zip archive, the file inside it in that format (a
 #            relative path, without ..)
 # A pinned bundle is enabled by naming its pin. Set your own list in
-# ansible/local.yml; see docs/reference/site-config.md.
+# ansible/local.yml; see docs/guides/trust-your-cas.md.
 safbox_trust_bundles:
   - "{{ safbox_trust_bundle_dod }}"
 

@@ -14,7 +14,7 @@ What's inside:
   collections the Ansible Lockdown roles use)
 - No validation profiles or hardening roles: fetch the MITRE baseline or
   Lockdown role you need on the box
-  ([Tools on the box](docs/reference/tools.md#fetching-a-profile-or-a-hardening-role))
+  ([Scanning a host](docs/guides/scan-a-host.md))
 - A RHEL 10 family base (the packaged image uses Rocky Linux 10; AlmaLinux 10
   builds the same way), FIPS mode enabled from installation, hardened to the
   RHEL 10 STIG; not every control passes, and the failures by choice and

@@ -140,6 +140,100 @@ shipped defaults:
    failed build keeps its VM for diagnosis; delete it once the cause is
    known. Scan results stay in `.build/` and are never committed.
 
+## Working on the build
+
+### Where a build keeps its files
+
+`scripts/build.sh` keeps its files in `.build/run/` (mode 0700), which the
+next build empties first, and prints the log's path as its first line
+(`build log: .../build.log`). One build at a time per checkout: a second
+build started from the same checkout empties the first one's directory.
+
+| File | Kept after the build |
+|---|---|
+| `build.log`, everything the build printed | yes |
+| `packer-debug.log`, Packer's full debug log, checked for the API token when the build ends, however it ends, Ctrl-C included (a build whose debug log holds the token exits 2 and says so). A SIGKILL skips that check and leaves the build key; delete it yourself | yes |
+| `build_key`, `build_key.pub`, the ephemeral key pair | after a successful build, no; after a failed or interrupted one, yes |
+| `galaxy/`, the build's install of `ansible/requirements.yml` | yes |
+| `site/`, the documentation site the box serves | yes |
+| `scans/`, the build gate's results, which the seal installs in the template | yes |
+
+### The clone test
+
+`scripts/clone-and-ssh.sh` clones the template into the pool, sets its
+memory to 8 GiB (a deployed box uses under 3 GiB), injects a cloud-init
+user (`admin`, or `SAFBOX_CLONE_USER`, which a site inputs file must then
+name as `admin_user`) with its RSA build key and any extra keys, boots
+it, learns its address from the guest agent, checks FIPS mode and the
+host name, waits for the boot to finish, logs in as `safuser` with the
+same key, then runs `scripts/validate.sh --client` against it.
+
+SSH answers well before first boot has finished, and a scan that starts
+too early fails the services' controls. So the script first waits, over
+SSH, on `systemctl is-system-running --wait`:
+
+- `running`: the scan starts.
+- `degraded`: the boot finished with failed units. They are listed, then
+  the scan starts and judges the services itself. A fresh clone usually
+  ends here: a podman healthcheck that fails while its container is still
+  starting leaves a failed transient unit.
+- No answer within `SAFBOX_READY_TIMEOUT` seconds (default 600; raise it
+  on a slow host): the run fails without a scan and lists the jobs still
+  queued. An SSH failure while waiting is reported as such.
+
+A switched-off service has no units, so it neither holds up the wait nor
+fails it. `SAFBOX_SKIP_VALIDATE=1` stops after the SSH check, before the
+wait.
+
+The script destroys only a VM it created: each run writes a unique run ID
+into the clone's description and refuses to delete any VM whose
+description does not carry it, so an existing VM with the same number is
+never touched.
+
+The script gives `admin` its build key (`.build/clone_key`, or
+`SAFBOX_SSH_KEY`), then every `*.pub` file in `.build/keys/`, then every
+file named in `SAFBOX_EXTRA_SSH_KEYS` (colon-separated), and refuses a
+key the box would not accept before it makes the clone. `.build/` is the
+one in the checkout the script runs from: run from a git worktree, it
+uses that worktree's `.build/` and makes a new build key there, so point
+`SAFBOX_SSH_KEY` and `SAFBOX_EXTRA_SSH_KEYS` at the main checkout's
+files.
+
+### Changing a tool pin
+
+Each tool's version is pinned in `ansible/group_vars/all/main.yml`. To
+change one, update the version there (and, for a downloaded artifact,
+its sha256) and the matching expected-version input in
+`verify/inputs/pins.yml`. A site that overrides a pin in
+`ansible/local.yml` sets the matching input in its site inputs file, for
+example `packer_version: <version>`. CINC Auditor's control compares the
+version only, so a different build of the same version (the el9 release
+on x86-64-v2 hardware) needs no input. The SAF CLI and its dependencies
+install from a committed npm lockfile, and each Ansible collection from
+its git repository at the commit its release tag names. After changing a
+tool, try it on a FIPS-mode build VM or clone.
+
+### Updating the DoD bundle pin
+
+DISA replaces the file behind the pinned URL with each release, so the
+download stops matching the pin and every build fails until the pin is
+updated. The comment above `safbox_trust_bundle_dod` in
+`ansible/group_vars/all/main.yml` gives the steps: check DISA's signed
+manifest inside the zip, then set the version, sha256 and member, and the
+root fingerprints of the profile's `trust_bundle_anchors` input.
+
+### Recording a new STIG deviation
+
+A new choice not to meet a STIG requirement, or a new site deviation,
+is recorded in three places: switch the Lockdown rule off in
+`ansible/group_vars/all/main.yml` with a one-line reason, add the control
+to [Known failures](hardening.md#known-failures), and name it in the
+comments of the STIG thresholds.
+
+The reasons behind the build's design (the upstream compose mapping,
+secrets as environment variables, FIPS module choices) are in
+[Design notes](design-notes.md).
+
 ## Continuous integration
 
 `.github/workflows/static.yml` runs on every push and pull request on

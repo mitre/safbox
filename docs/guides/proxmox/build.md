@@ -35,32 +35,20 @@ which the release gate's client checks use to probe the box's ports and
 TLS (on macOS, whose `openssl` is LibreSSL, put Homebrew's `openssl@3`
 first on `PATH`).
 
-**Install the right Ansible.** Several different things are called Ansible,
-and it is easy to get the wrong one:
+### Install the right Ansible
 
-- `ansible` is the community package: `ansible-core` plus a set of
-  collections. **This is the one to install**, at the version pinned in
-  `tests/requirements.txt` (currently 14.5.0). `ansible/requirements.yml`
-  pins collection versions that match it.
-- `ansible-core` on its own has no collections, and `scripts/build.sh`
-  refuses it: the build checks for the `ansible` package at the pinned
-  version.
-- Packages from an OS repository called `ansible` or `ansible-core` are
-  often several releases old, and the version number they carry may be
-  for either of the two above. Don't use them unless their version matches.
-- The appliance itself installs `ansible-core` 2.16.16 on the box
-  (`ansible/group_vars/all/main.yml`). That pin applies to the image, not
-  to your workstation.
-
-With pipx, `--include-deps` is required. The `ansible` package declares only
-one command of its own, `ansible-community`; `ansible-playbook` and the rest
-come from its dependency `ansible-core`, whose commands pipx does not expose
-without the flag.
+Install the community package `ansible`, at the version pinned in
+`tests/requirements.txt`. With pipx, `--include-deps` is required, or
+`ansible-playbook` and the other commands are not on your path:
 
 ```
 pipx install --include-deps ansible==14.5.0
 ansible-community --version   # Ansible community version 14.5.0
 ```
+
+`ansible-core` on its own has no collections, and `scripts/build.sh`
+refuses it. OS packages called `ansible` are often several releases
+old; don't use them unless their version matches.
 
 The Ansible control node does not run natively on Windows; use WSL there.
 Contributors also need the development tools (pre-commit, pykickstart,
@@ -128,7 +116,8 @@ The minimal ISO installs a headless system from the media alone. A desktop
 is chosen by `safbox_desktop_enabled` in `ansible/local.yml`, not by the
 ISO, and needs the DVD ISO or a reachable package mirror; see
 [A desktop build](../../reference/appliance.md#a-desktop-build). Reach any
-SAFBox's console over SPICE, the default: see [desktop.md](desktop.md).
+SAFBox's console over SPICE, the default: see
+[Reaching the console](desktop.md).
 
 Use an installer ISO (`minimal` or `dvd`), never a live image such as
 `Workstation` or `Workstation-Lite`. A live image boots to a desktop and
@@ -279,10 +268,10 @@ every variable from the tables above, plus:
 | `cpu_type` | the default `x86-64-v3` needs a v3 node; on older hardware see [Site overrides](#site-overrides) below. Named models expose no hardware RNG, which is why the source attaches a virtio-rng device (`rng0` needs `VM.Config.HWType`, already in the role) |
 | `disk_format = "qcow2"` | the disk storage is a directory, NFS, or CIFS storage |
 | `vlan_tag` | the build network is a tagged VLAN |
-| `vga = "std"` | only if SPICE cannot be used at all: the default `qxl` is what SPICE needs, and SPICE (Console → SPICE, `remote-viewer`) is the default, tested way to reach the console ([desktop.md](desktop.md)); noVNC works with either |
+| `vga = "std"` | only if SPICE cannot be used at all: the default `qxl` is what SPICE needs, and SPICE is the default, tested way to reach the console ([Reaching the console](desktop.md)); noVNC works with either |
 | `http_bind_address` | the runner should offer the rendered kickstart on one address only |
 | `http_port` | port 8600 is taken on the runner, or your firewall allows another port for the kickstart |
-| `build_gate_ssh_config_file` | CINC Auditor cannot read or use the runner's SSH client config (the build gate fails with `Permission denied @ rb_sysopen - /etc/ssh/ssh_config`); `"/dev/null"` reads none. Set `SAFBOX_SSH_CONFIG` the same way for the clone test. See [`scripts/validate.sh`](../../reference/validation.md#scripts-validate-sh) |
+| `build_gate_ssh_config_file = "/dev/null"` | the build gate fails with `Permission denied @ rb_sysopen - /etc/ssh/ssh_config`; set `SAFBOX_SSH_CONFIG=/dev/null` for the clone test too |
 
 ### Site overrides
 
@@ -329,137 +318,54 @@ converts the VM to a template. A build that fails or is interrupted keeps
 its VM for diagnosis; see
 [When a build fails or is interrupted](#when-a-build-fails-or-is-interrupted).
 
-The clone test uses the same node, pool and CA as the build:
-`proxmox_node` and `proxmox_pool` from `packer/local.auto.pkrvars.hcl`,
-`PROXMOX_CA_FILE` from the env file (for a throwaway lab,
-`SAFBOX_INSECURE_TLS=1` on the command line turns verification off
-instead). Pass `--keep`
-after the IDs to leave the clone running for you. Set `SAFBOX_CLONE_PASSWORD` to an
-`openssl passwd -6` hash to give `safuser` its password (see
-[Accounts on a clone](#accounts-on-a-clone)); without it first boot
-generates `safuser`'s. To log in to the clones it makes with your own key,
-put the public key in `.build/keys/` (every `*.pub` there is added) or
-name its file in `SAFBOX_EXTRA_SSH_KEYS` (colon-separated); a key the
-FIPS-mode box would refuse, Ed25519 included, stops the run before the
-clone is made. Run from a git worktree, the script uses that worktree's
-`.build/`; see [Deploying a clone](../../reference/accounts.md#deploying-a-clone).
-
-The clone test (`scripts/clone-and-ssh.sh`) is the release gate. It clones
-the template through the API into the pool, sets its memory to 8 GiB
-(a deployed box uses under 3 GiB), injects a cloud-init user
-(`admin`, or `SAFBOX_CLONE_USER`, which a site inputs file must then name
-as `admin_user`) with its RSA build key and any extra keys, boots it,
-learns its address from the guest agent, logs in as that user and checks FIPS mode and the clone's
-host name, waits for the boot to finish (below), logs in as `safuser` with
-the same key, then runs `scripts/validate.sh --client` against it:
+The clone test (`scripts/clone-and-ssh.sh`) is the release gate. It
+clones the template into the pool, boots it with your keys, waits for
+first boot to finish, and runs `scripts/validate.sh --client` against it:
 the box's two profiles over SSH, then the client profile from your
-workstation (see [How SAFBox is validated](../../reference/validation.md)). SSH
-answers well before first boot has finished: the secrets, the certificate,
-the Heimdall and Vulcan pods and the TLS proxy come later, and a scan that
-starts too early fails their controls. So the clone test first waits, over
-SSH, on `systemctl is-system-running --wait`, which returns once the boot's
-job queue has settled:
+workstation ([How SAFBox is validated](../../reference/validation.md)).
+It uses the same node, pool and CA as the build (for a throwaway lab,
+`SAFBOX_INSECURE_TLS=1` turns verification off instead). How it waits,
+and how it keeps from deleting a VM it did not make, is in
+[Developing SAFBox](../../reference/development.md#the-clone-test).
 
-- `running`: the scan starts.
-- `degraded`: the boot finished with failed units. They are listed, then
-  the scan starts and judges the services itself. A fresh clone usually
-  ends here: a podman healthcheck that fails while its container is still
-  starting leaves a failed transient unit (`podman healthcheck run`).
-- No answer within `SAFBOX_READY_TIMEOUT` seconds (a positive whole number;
-  default 600; raise it on a slow host): the run fails without a scan and
-  lists the jobs still queued. An SSH failure while waiting is reported as
-  such, not as a timeout.
+- `--keep` after the IDs leaves the clone running for you. Delete it
+  afterwards with `scripts/delete-vm.sh <clone-vmid>` ([Deleting a VM](#deleting-a-vm)).
+- `SAFBOX_CLONE_PASSWORD`, an `openssl passwd -6` hash, gives `safuser`
+  its password; without it first boot generates one.
+- To log in to the clones with your own key, put the public key in
+  `.build/keys/` (every `*.pub` there is added) or name its file in
+  `SAFBOX_EXTRA_SSH_KEYS` (colon-separated). A key the FIPS-mode box
+  would refuse, Ed25519 included, stops the run before the clone is
+  made.
 
-A switched-off service has no units, so it neither holds up the wait nor
-fails it. `SAFBOX_SKIP_VALIDATE=1` stops after the SSH check, before the
-wait.
+The release gate signs in to nothing. On a clone kept with `--keep`,
+check sign-in by hand ([How SAFBox is validated](../../reference/validation.md));
+your first Keycloak sign-in asks for a new password. To deploy boxes from
+the template, see [Deploying a clone](../deploy-a-clone.md).
 
-The release gate signs in to nothing, so on a clone kept with `--keep`
-your first sign-in to Heimdall or Vulcan through Keycloak, with the
-password first boot generated (see
-[Accounts in the applications](../../reference/accounts.md#accounts-in-the-applications)),
-asks for a new one, as it will for the box's users. Check sign-in by hand
-there; see [How SAFBox is validated](../../reference/validation.md).
-
-The clone test only destroys a VM it created itself: each run writes a
-unique run ID into the clone's description and refuses to delete any VM
-whose description does not carry that ID, so a pre-existing VM with the
-same number is never touched. Delete a clone kept with `--keep` with
-`scripts/delete-vm.sh <clone-vmid>` (below).
-
-### Accounts on a clone
-
-A clone has two accounts besides root: `admin`, the key-only account for
-deploying and automation (the release gate logs in as it), and `safuser`,
-the account people log in as day to day. On the clone's **Cloud-Init** tab
-(or through the API, as `scripts/clone-and-ssh.sh` does) set:
-
-- **User** (`ciuser`): leave it blank, and cloud-init makes `admin`; the
-  clone test sets `admin` explicitly. It gets the SSH key and passwordless
-  sudo, never a password.
-- **SSH public key** (`sshkeys`): your key, for `admin`. First boot gives
-  it to `safuser` as well. It must be ECDSA or RSA of at least 2048 bits:
-  the box is in FIPS mode and its sshd refuses Ed25519 (`ssh-keygen -t
-  ecdsa -b 384` makes an accepted key).
-- **Password** (`cipassword`, optional): `safuser`'s password, and
-  `safuser`'s only; `admin` never gets it. Paste the output of `openssl
-  passwd -6`, not the plain password: Proxmox stores a plain one as a
-  SHA-256 hash, which the STIG flags, but keeps a `$6$` hash as given.
-  Leave it empty and first boot generates `safuser`'s password; read it
-  with `sudo cat /etc/safbox/safuser.env` as `admin`.
-
-Set them before the clone's first boot: first boot runs once, so a
-password or key changed afterwards does not reach `safuser` (as `admin`,
-`sudo passwd safuser` sets its password). See
-[Deploying a clone](../../reference/accounts.md#deploying-a-clone).
-
-Clone the sealed template, never a box that has already booted: a clone
-of a deployed box keeps that box's secrets, keys and databases (see
-**Cloning a deployed box** in [Services on the box](../../reference/services.md)).
-
-`safuser`'s password follows the STIG: it expires 60 days after it is set,
-and three wrong passwords in 15 minutes lock the account until an
-administrator releases it. As `admin`, `sudo passwd safuser` sets a new
-password and `sudo faillock --user safuser --reset` releases a lock.
-`admin` has no password, so it cannot be locked out and does not expire. [Accounts](../../reference/accounts.md)
-says more, including a deployment's own cloud-init users list.
-
-### Giving a clone more disk
-
-A clone's disk starts at the template's `vm_disk_size`. To give it more,
-resize the disk after cloning and before the first start: the disk's
-**Resize** action in the GUI, or through the API (the token's
-`VM.Config.Disk` covers it):
-
-```
-curl -sS ${PROXMOX_CA_FILE:+--cacert "$PROXMOX_CA_FILE"} -K <(printf 'header = "Authorization: PVEAPIToken=%s=%s"\n' "$PROXMOX_USERNAME" "$PROXMOX_TOKEN") \
-  -X PUT --data-urlencode disk=scsi0 --data-urlencode size=+20G \
-  "$PROXMOX_URL/nodes/<node>/qemu/<clone-vmid>/resize"
-```
-
-First boot hands the new space out by share; [Partition
-layout](../../reference/platform.md#partition-layout) explains how, and how
-to grow a box that has already booted.
+### Rebuilding
 
 Packer never overwrites a VM: a rebuild needs a free `vm_id`, or the
 previous template deleted first. Delete templates you no longer need
-(`scripts/delete-vm.sh <vm_id>`, below, which uses the same token and the
-pool grant, or the GUI). Full clones made from a template are unaffected
-by its deletion; linked clones block it.
+with `scripts/delete-vm.sh <vm_id>` ([Deleting a VM](#deleting-a-vm)) or
+the GUI.
 
-**Only sealed templates are distributable.** The build seals by default:
-it deletes the build user, its key, and its sudo rule, removes shared SSH
-host keys, machine identity, and the installer's kickstart copies, and
-asserts its own result. A build with `seal = false` runs the development
-seal instead: machine identity, cloud-init state and installer residue are
-still scrubbed, but the build user, its key and sudo rule and the shared SSH
-host keys stay for inspection, with the build logs. Such a template is tagged `unsealed` and says
-so in its description, and nothing checks it for leftovers (the seal's
-post-conditions run only in a full seal); use it only to develop and test
-the appliance layer. The rendered kickstart is also served to the build VM
-over plain HTTP from the runner, so the build network segment is trusted;
-for release builds host it over HTTPS via `kickstart_url` or use one of
-the routes in [When the VM cannot reach your workstation](#when-the-vm-cannot-reach-your-workstation).
+### Only sealed templates are distributable
+
+The build seals by default: it deletes the build user, its key and its
+sudo rule, removes shared SSH host keys, machine identity and the
+installer's kickstart copies, and checks its own result. A build with
+`seal = false` runs the development seal instead: machine identity,
+cloud-init state and installer residue are still scrubbed, but the build
+user, its key and sudo rule and the shared SSH host keys stay for
+inspection, with the build logs. Such a template is tagged `unsealed`
+and says so in its description, and nothing checks it for leftovers; use
+it only to develop and test the appliance layer.
+
+The rendered kickstart is served to the build VM over plain HTTP from
+the runner, so the build network segment is trusted. For release builds,
+host it over HTTPS via `kickstart_url`, or use one of the routes in
+[When the VM cannot reach your workstation](#when-the-vm-cannot-reach-your-workstation).
 
 ### When a build fails or is interrupted
 
@@ -488,6 +394,15 @@ A build whose `vm_id` another VM already has fails at once without making
 a VM. `build.sh` then says the ID belongs to an existing VM and suggests no
 delete, because that VM is not the build's: give the build a free ID.
 
+To have Packer delete the VM on failure instead, pass `-on-error=cleanup`
+to `build.sh`; any other `-on-error=` mode you pass is used as given.
+
+The build keeps its log and files in `.build/run/`, which the next build
+empties; the build's first line prints the log's path. What is kept is
+listed in [Developing SAFBox](../../reference/development.md#where-a-build-keeps-its-files).
+
+### Deleting a VM
+
 `scripts/delete-vm.sh <vm_id>` deletes a VM or template through the API
 with the build's token and env file: it shows the VM's name, node and
 whether it is a template, asks you to type the ID, stops the VM if it
@@ -497,27 +412,6 @@ jobs lose it too). It works for a failed build's VM, a clone kept with
 space- or comma-separated, in `SAFBOX_PROTECTED_IDS` set in the shell.
 Deleting cannot be undone. Without the API, on the node: `qm stop <vm_id>`
 if it runs, then `qm destroy <vm_id> --purge --destroy-unreferenced-disks 1`.
-
-To have Packer delete the VM on failure instead, pass `-on-error=cleanup`
-to `build.sh`; any other `-on-error=` mode you pass is used as given.
-
-### Where a build keeps its files
-
-`scripts/build.sh` keeps its files in `.build/run/` (mode 0700), which the
-next build empties first, and prints the log's path as its first line
-(`build log: .../build.log`). It holds:
-
-| File | Kept after the build |
-|---|---|
-| `build.log`, everything the build printed | yes |
-| `packer-debug.log`, Packer's full debug log, checked for the API token when the build ends, however it ends, Ctrl-C included (a build whose debug log holds the token exits 2 and says so). A SIGKILL skips that check and leaves the build key; delete it yourself | yes |
-| `build_key`, `build_key.pub`, the ephemeral key pair | after a successful build, no; after a failed or interrupted one, yes (see above) |
-| `galaxy/`, the build's install of `ansible/requirements.yml` | yes |
-| `site/`, the documentation site the box serves | yes |
-| `scans/`, the build gate's results, which the seal installs in the template | yes |
-
-One build at a time per checkout: a second build started from the same
-checkout empties the first one's directory.
 
 ## When the VM cannot reach your workstation
 
@@ -544,7 +438,7 @@ three options:
    such an ISO, but on Proxmox that means uploading it to an ISO storage,
    which needs the `Datastore.AllocateTemplate` privilege the least-privilege
    token deliberately lacks. Grant it on a dedicated ISO storage if you take
-   this route. Not implemented in v1.
+   this route. The build scripts do not set this route up for you.
 
 ## What the account cannot do, on purpose
 

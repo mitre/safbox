@@ -79,15 +79,25 @@ OpenSSL 3: macOS's LibreSSL `openssl` does not take the option. A probe
 that never reaches the box, because the client would not make the offer
 or the connection failed, is no verdict and fails the control.
 
-Signing in is checked by hand, on a clone kept with
-`scripts/clone-and-ssh.sh --keep`:
+### What the profiles check in the services
 
-1. On the box, read `safuser`'s first Keycloak password:
+The safbox profile checks from a shell on the box that each service runs
+from pinned images, starts at boot and answers on the loopback address
+only, that no secret is in an env file, a container's visible settings or
+the journal, that the proxy and the firewall leave ports 80 and 443 only,
+that each name answers over HTTPS, and that Keycloak's administration
+paths answer to the box only. The client profile then checks from your
+workstation the proxy's TLS (TLS 1.3 with a certificate for each name;
+TLS 1.0, 1.1 and ChaCha20 refused), that only ports 80 and 443 answer,
+that plain HTTP is redirected, and that each application's page answers.
 
-   ```sh
-   sudo podman secret inspect --showsecret --format '{{.SecretData}}' keycloak-safuser-password
-   ```
+### Signing in, by hand
 
+The gates sign in to nothing. Check sign-in by hand, on a clone kept
+with `scripts/clone-and-ssh.sh --keep`:
+
+1. On the box, read `safuser`'s first Keycloak password
+   ([Logins](../guides/logins.md)).
 2. In a browser, open `https://heimdall.<domain>/` and sign in through Keycloak as `safuser` with that password.
 3. Keycloak asks for a new password; set one.
 4. Heimdall opens, signed in as `safuser`.
@@ -117,8 +127,7 @@ installs what the gate kept in the template. On each box,
 `safbox-heimdall-scans.service` imports them into Heimdall as public
 evaluations, tagged with the build run (the STIG overlay's also `STIG`).
 It runs once, after first boot, when Heimdall answers its healthcheck
-([Services on the box](services.md), "The template's own scan results in
-Heimdall").
+([The build's scan results in Heimdall](services.md#the-build-s-scan-results-in-heimdall)).
 
 In the `release` context, `--client` also runs the client profile from
 your workstation against the target's host and checks it against

@@ -11,7 +11,7 @@ hero:
   actions:
     - theme: brand
       text: How to sign in
-      link: "#how-to-sign-in-to-safbox-services"
+      link: /guides/logins
     - theme: alt
       text: Service status
       link: "#service-status"
@@ -66,17 +66,16 @@ InSpec profile that tests it.
 
 Log in over SSH (or at the console) and the SAF tools are on your path:
 
-| Tool | Try |
-|---|---|
-| CINC Auditor (InSpec) | `cinc-auditor exec <profile> -t ssh://user@host --reporter json:results.json` scans a system against a profile |
-| SAF CLI | `saf convert` turns other scanners' output into Heimdall Data Format; `saf view summary -i results.json` summarises a scan; `saf validate threshold` gates on it |
-| Ansible | `ansible-playbook` runs a hardening role, such as an Ansible Lockdown STIG role, against a host; the collections those roles use are installed |
-| Packer | builds machine images, the way this SAFBox was built |
+- CINC Auditor (InSpec) scans a system against a profile.
+- The SAF CLI converts other scanners' output to the Heimdall Data
+  Format, summarises scans and gates on them.
+- Ansible runs a hardening role, such as an Ansible Lockdown STIG role,
+  against a host.
+- Packer builds machine images, the way this SAFBox was built.
 
-The box carries the tools, not the content they run: fetch the profile or
-hardening role you need, as
-[Tools on the box](/reference/tools#fetching-a-profile-or-a-hardening-role)
-shows. Results you produce here can go straight into Heimdall.
+The box carries the tools, not the content they run:
+[Scanning a host](/guides/scan-a-host) shows how to fetch a profile, scan
+a host and put the results in Heimdall.
 
 ### The `safbox` command
 
@@ -85,58 +84,17 @@ shows. Results you produce here can go straight into Heimdall.
 (Heimdall, Vulcan, Keycloak and the TLS proxy), whether Keycloak is
 ready for sign-ins, and whether FIPS mode is on.
 
-## How to sign in to SAFBox services
+## How to sign in
 
-**Heimdall and Vulcan sign in through Keycloak** (single sign-on). On
-either application's sign-in page choose **SAFBox**, then sign in to
-Keycloak as `safuser`.
+Heimdall and Vulcan sign in through Keycloak: choose **SAFBox** on their
+sign-in page and sign in as `safuser`. Its first Keycloak password, and
+every other account's, is on the [Logins](/guides/logins) page. The
+desktop and the console use `safuser`'s operating-system password, a
+different one; SSH takes keys only.
 
-**`safuser`'s first Keycloak password** is generated at first boot and
-kept in a podman secret. To see the initial password, open a terminal and run:
-
-```
-sudo podman secret inspect --showsecret --format '{{.SecretData}}' keycloak-safuser-password
-```
-
-**Keycloak makes you choose a new password at the first sign-in** (at
-least 15 characters, not the user name). The secret keeps only the first
-one; later changes go through the Keycloak bookmark (the account page).
-
-**The desktop and SSH password is a different one.** `safuser`'s
-password for the desktop, the console and SSH is its operating-system
-password, not its Keycloak one: the password whoever deployed the box
-gave it in cloud-init (on Proxmox, the clone's **Password**), or, if they
-gave none, the one first boot generated, which `admin` reads with
-`sudo cat /etc/safbox/safuser.env`.
-
-**`admin` is key-only.** It is the account for deploying and
-administering the box: SSH with the key given at deployment, passwordless
-sudo, no password at all, and it does not appear on the desktop's sign-in
-screen.
-
-**Heimdall's own administrator**, `admin@safbox.internal`, is a local
-account for when Keycloak is down. Its password is the podman secret
-`heimdall-admin-password` (Vulcan's is `vulcan-admin-password`), read the
-same way as `admin`:
-
-```
-sudo podman secret inspect --showsecret --format '{{.SecretData}}' heimdall-admin-password
-```
-
-Heimdall asks for a new one at that account's first sign-in.
-
-Heimdall refuses self-registration. Vulcan 2.4.1 still accepts it from
-anyone who can reach it; such an account is a separate local one, not your SAFBox
-sign-in.
-
-More: [Services on the box](/reference/services) (the applications'
-accounts and secrets), [Accounts](/reference/accounts#accounts-in-the-applications),
-and the build guide's
-[Accounts on a clone](/guides/proxmox/build#accounts-on-a-clone).
-
-### More
+## More
 
 - [Building SAFBox on Proxmox VE](/guides/proxmox/build): the build, step by step.
-- [Services on the box](/reference/services): the names, the certificate, and how to reach the apps from another machine.
+- [Reaching the box from another machine](/guides/reach-the-box): the names and the certificate.
 - [STIG hardening](/reference/hardening): what is hardened and what deviates, and why.
 - [saf.mitre.org](https://saf.mitre.org): the SAF project, its tools and training.

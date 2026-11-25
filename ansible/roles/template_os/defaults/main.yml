@@ -47,7 +47,7 @@ template_os_desktop_console_mode:
 # per certificate. Certificates of a bundle no longer listed are removed.
 # The group runs at build (baked into the image) or against a deployed box
 # (--tags safbox-site-config-ca-bundles,
-# docs/reference/site-config.md).
+# docs/guides/trust-your-cas.md).
 
 # Downloads and archive members, in /var/tmp, which the seal clears.
 template_os_trust_work_dir: /var/tmp/safbox-trust
