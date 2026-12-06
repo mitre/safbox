@@ -19,6 +19,27 @@ Its task group, `safbox-hardening-stig`, has a switch,
 `safbox_hardening_stig`, which is a troubleshooting lever only
 ([Choosing what the appliance layer does](appliance.md#choosing-what-the-appliance-layer-does)).
 
+## Using SAFBox on a real network
+
+SAFBox applies the STIG to show how STIG hardening works with SAF. It is
+not fully hardened, and cannot be, because hardening needs to be tailored to
+each environment it is deployed in. An auditor or security team that wants to use it on a
+real network should start with the box's own scan results, already loaded
+in its Heimdall
+([The build's scan results in Heimdall](services.md#the-build-s-scan-results-in-heimdall)).
+The STIG overlay's evaluation shows which STIG settings are in place out
+of the box and which are not.
+
+## FIPS
+
+The operating system runs in FIPS mode from installation. The
+applications on it are not necessarily in FIPS mode. These are known not
+to be:
+
+- CINC Auditor, which carries its own OpenSSL
+- Packer, which uses Go's own crypto
+- Heimdall's password and API key hashing, which is bcrypt in JavaScript
+
 ## A requirement SAFBox does not meet fails
 
 The STIG overlay,

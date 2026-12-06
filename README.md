@@ -16,21 +16,18 @@ What's inside:
   Lockdown role you need on the box
   ([Scanning a host](docs/guides/scan-a-host.md))
 - A RHEL 10 family base (the packaged image uses Rocky Linux 10; AlmaLinux 10
-  builds the same way), FIPS mode enabled from installation, hardened to the
-  RHEL 10 STIG; not every control passes, and the failures by choice and
-  the CAT I failures are listed with their causes
+  builds the same way) in FIPS mode, with the DISA RHEL 10 STIG applied to
+  show how STIG hardening works with SAF
 
-**Encryption at rest.** SAFBox does not presently have a way to build disk
-encryption into the VM itself: a template that boots unattended would share
-its key with every copy. The STIG's data-at-rest control fails on SAFBox;
-in most deployment contexts the requirement is met by the hypervisor or
-storage layer instead. Make sure the storage that holds your SAFBox is
-encrypted.
-
-SAFBox is hardened to the DISA RHEL 10 STIG, and not every control passes.
-The STIG controls that failed in the scans the thresholds were measured
-from are listed, with their causes where known, in
-[Known failures](docs/reference/hardening.md#known-failures).
+SAFBox is not fully hardened, and cannot be, because hardening needs to be
+tailored to each environment it is deployed in. Before using it on a real
+network, look at
+the box's own scan results in its Heimdall to see which STIG settings are
+in place and which are not
+([STIG hardening](docs/reference/hardening.md#using-safbox-on-a-real-network)).
+The VM has no disk encryption of its own, because a template that boots
+unattended would share its key with every copy: keep it on encrypted
+storage.
 
 The design is recorded in [docs/adrs/0001-safbox-appliance-pipeline.md](docs/adrs/0001-safbox-appliance-pipeline.md).
 
@@ -45,7 +42,7 @@ The design is recorded in [docs/adrs/0001-safbox-appliance-pipeline.md](docs/adr
 
 ## Status
 
-The install layer builds a FIPS-enabled RHEL 10 family template on Proxmox,
+The install layer builds a RHEL 10 family template on Proxmox,
 and the appliance foundation (platform, first-boot framework, seal,
 outside-in validation) turns it into a sealed SAFBox base.
 Every push runs the static suite and secret scan in CI (see
@@ -60,7 +57,7 @@ bundles keeps its own licences:
 |---|---|
 | Heimdall, Vulcan, SAF CLI (MITRE) | Apache License 2.0 |
 | Keycloak | Apache License 2.0 |
-| Bouncy Castle FIPS jars (Keycloak's FIPS provider) | Bouncy Castle Licence (MIT) |
+| Bouncy Castle FIPS jars (used by Keycloak) | Bouncy Castle Licence (MIT) |
 | MITRE RHEL 10 STIG baseline profile | Apache License 2.0 |
 | CINC Auditor | Apache License 2.0 |
 | podman | Apache License 2.0 |
@@ -87,13 +84,4 @@ Some components carry more than one licence: community.crypto has files
 under Apache-2.0, BSD-2-Clause, BSD-3-Clause and PSF-2.0 beside its GPL;
 the SAF CLI's npm dependencies keep their own licences, each in its
 package under `/usr/local/lib/saf-cli/node_modules`; each Ansible collection
-carries its licence files in its install directory. Rocky Linux's
-cryptographic modules carry no FIPS 140-3 certificate of their own.
-Keycloak's FIPS provider is Bouncy Castle FIPS (bc-fips) 2.1.3, the version
-Keycloak 26.8.1 requires: a patch release on the line NIST's CMVP
-certificate #4943 validates, which lists 2.1.1. The databases' FIPS
-provider is the CentOS Stream 9 build of OpenSSL's, which is not
-validated. SAFBox makes the effort to run every component in FIPS mode;
-that is not the same as every component being FIPS-validated (its module
-carrying a CMVP certificate), and SAFBox does not claim it. See
-[Services](docs/reference/services.md), FIPS.
+carries its licence files in its install directory.

@@ -4,15 +4,24 @@ Every account a person uses on a running SAFBox, where it signs in, and
 where its first password comes from. The URLs use the default domain,
 `safbox.internal`; use your `safbox_domain` instead.
 
+## Apps
+
 | Account | For | Sign in at | First password | Read it with |
 |---|---|---|---|---|
-| `safuser` (operating system) | using the tools day to day | the console or desktop login screen; SSH as `safuser@<box>` with your key | the one set at deployment ([Deploying a clone](deploy-a-clone.md#set-cloud-init-before-the-first-boot)), or one first boot generates | (1) |
-| `admin` (operating system) | deploying, automation, reading the secrets below | SSH as `admin@<box>` with the deployment's key | none: key only | |
-| `safuser` (Keycloak, `safbox` realm) | Heimdall and Vulcan, through single sign-on | **Login with SAFBox** in Heimdall, the **SAFBox** tab in Vulcan; its account page is `https://keycloak.safbox.internal/realms/safbox/account/` | first boot: podman secret `keycloak-safuser-password` | (2) |
-| `temp-admin` (Keycloak, `master` realm) | administering Keycloak: adding users | `https://keycloak.safbox.internal/admin/master/console/`, from the box's own browser only | first boot: podman secret `keycloak-bootstrap-admin-password` | (3) |
-| `admin@safbox.internal` (Heimdall) | Heimdall's administrator, and the way in while Keycloak is down | Heimdall's own sign-in form at `https://heimdall.safbox.internal/` | first boot: podman secret `heimdall-admin-password` | (4) |
-| `admin@safbox.internal` (Vulcan) | Vulcan's administrator, and the way in while Keycloak is down | Vulcan's own sign-in form at `https://vulcan.safbox.internal/` (not the **SAFBox** tab) | first boot: podman secret `vulcan-admin-password` | (5) |
-| a user you add (Keycloak, `safbox` realm) | a person or a pipeline using Heimdall and Vulcan | as Keycloak `safuser` above | the one you set in the console | |
+| `safuser` | Heimdall and Vulcan, through single sign-on | **Login with SAFBox** in Heimdall, the **SAFBox** tab in Vulcan; its account page is `https://keycloak.safbox.internal/realms/safbox/account/` | first boot: podman secret `keycloak-safuser-password` | (2) |
+| `temp-admin` | administering Keycloak: adding users | `https://keycloak.safbox.internal/admin/master/console/`, from the box's own browser only | first boot: podman secret `keycloak-bootstrap-admin-password` | (3) |
+| `admin@safbox.internal` (Heimdall local login only) | Heimdall's administrator, and the way in while Keycloak is down | Heimdall's own sign-in form at `https://heimdall.safbox.internal/` | first boot: podman secret `heimdall-admin-password` | (4) |
+| `admin@safbox.internal` | Vulcan's administrator, and the way in while Keycloak is down | Vulcan's own sign-in form at `https://vulcan.safbox.internal/` (not the **SAFBox** tab) | first boot: podman secret `vulcan-admin-password` | (5) |
+| a user you add | a person or a pipeline using Heimdall and Vulcan | as `safuser` above | the one you set in the console | |
+
+## Operating system
+
+| Account | For | Sign in at | First password | Read it with |
+|---|---|---|---|---|
+| `safuser` | using the tools day to day | the console or desktop login screen; SSH as `safuser@<box>` with your key | the one set at deployment ([Deploying a clone](deploy-a-clone.md#set-cloud-init-before-the-first-boot)), or one first boot generates | (1) |
+| `admin` | deploying, automation, reading the secrets below | SSH as `admin@<box>` with the deployment's key | none: key only | |
+
+## Reading the first passwords
 
 Run these on the box as `admin`, or as `safuser` with its password:
 
@@ -65,8 +74,10 @@ not change when the password does.
 
 ## More
 
-- [Adding a user](add-a-user.md): a Keycloak user, its Heimdall group and
-  API key.
+- [Adding a user](add-a-user.md): a Keycloak user for a person, and
+  their Heimdall group.
+- [Push data to Heimdall over the API](push-to-heimdall.md): a service
+  account and its API key for a pipeline.
 - [Deploying a clone](deploy-a-clone.md): setting the accounts at
   deployment.
 - [Accounts](../reference/accounts.md): `admin` and `safuser` in detail,

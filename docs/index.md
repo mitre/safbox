@@ -4,7 +4,7 @@ layout: home
 hero:
   name: SAFBox
   text: The MITRE Security Automation Framework in a box
-  tagline: A hardened, FIPS-mode appliance with Heimdall, Vulcan and the SAF command-line tools, ready to use.
+  tagline: Heimdall, Vulcan and the SAF command-line tools on one appliance, ready to use.
   image:
     src: /saf-logo.svg
     alt: The MITRE SAF shield
@@ -34,8 +34,8 @@ features:
 SAFBox is a virtual machine that carries the
 [MITRE Security Automation Framework](https://saf.mitre.org): the tools to
 harden systems, test them against security guidance, and look at the
-results, on a box that is itself hardened to the RHEL 10 STIG and runs in
-FIPS mode. Heimdall, Vulcan and the tools work without reaching the
+results. The box has the RHEL 10 STIG applied to show how STIG hardening
+works with SAF. Heimdall, Vulcan and the tools work without reaching the
 internet; the profiles and hardening roles you run with them are fetched
 when you need them (below).
 
@@ -96,5 +96,7 @@ different one; SSH takes keys only.
 
 - [Building SAFBox on Proxmox VE](/guides/proxmox/build): the build, step by step.
 - [Reaching the box from another machine](/guides/reach-the-box): the names and the certificate.
-- [STIG hardening](/reference/hardening): what is hardened and what deviates, and why.
+- [STIG hardening](/reference/hardening): how the STIG is applied. Before
+  using SAFBox on a real network, read
+  [its note for auditors](/reference/hardening#using-safbox-on-a-real-network).
 - [saf.mitre.org](https://saf.mitre.org): the SAF project, its tools and training.

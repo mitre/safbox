@@ -2,16 +2,17 @@
 
 This guide is for a SAFBox clone that is already up, with Keycloak,
 Heimdall and Vulcan running, when someone other than `safuser` needs to
-sign in: a person, or a service account that uploads scan results to
-Heimdall from a pipeline. The steps are:
+sign in: a person who works in Heimdall, Vulcan or both. The steps are:
 
 1. Read the Keycloak administrator's password on the box.
 2. Open Keycloak's administration console.
-3. Add the user to the `safbox` realm.
-4. Sign in once to Heimdall and Vulcan as that user, which makes the
+3. Add the person to the `safbox` realm, with a temporary password.
+4. The person signs in once to Heimdall and Vulcan, which makes their
    account in each application.
-5. Add the Heimdall account to a group.
-6. Make a Heimdall API key, if the user uploads from a script.
+5. Add their Heimdall account to a group.
+
+For an account a script or pipeline uses to upload scan results, see
+[Push data to Heimdall over the API](push-to-heimdall.md).
 
 Every account and its password is in [Logins](logins.md). The examples
 use the default domain, `safbox.internal`; use your `safbox_domain`
@@ -118,28 +119,23 @@ can administer Keycloak if it is given a role there.
 
 Choose **Add user** and fill in:
 
-- **Username**: the name the user signs in with, for example `jdoe` or
-  `ci-upload`.
+- **Username**: the name the user signs in with, for example `jdoe`.
 - **Email**: required. Heimdall and Vulcan find a user's account by its
-  email address; Vulcan refuses a sign-in that carries none. Use an
-  address of your site's, or `ci-upload@safbox.internal` for a service
-  account.
-- **Email verified**: on. The box does not send mail, so Keycloak cannot
-  verify it, and Heimdall refuses a sign-in whose email is not verified
-  ("Please verify your name and email with your identity provider before
-  logging into Heimdall.").
+  email address; Vulcan refuses a sign-in that carries none. Use the
+  person's address at your site.
+- **Email verified**: on, with no **Verify Email** under **Required user
+  actions**. The box does not send mail, so Keycloak cannot verify it,
+  and Heimdall refuses a sign-in whose email is not verified ("Please
+  verify your name and email with your identity provider before logging
+  into Heimdall.").
 - **First name** and **Last name**: fill both in. Heimdall shows them, and
   Keycloak asks the user for any that are empty at the first sign-in.
 
 Choose **Create**. Then open the user's **Credentials** tab, choose
 **Set password**, and type the password twice. The safbox realm asks for
-15 characters or more, not the user name.
-
-- **For a person**, leave **Temporary** on and give them the password by
-  a channel your site trusts. At their first sign-in Keycloak asks for a
-  new one, which only they know.
-- **For a service account**, turn **Temporary** off, and keep the
-  password where your site keeps secrets. It is needed once, in step 4.
+15 characters or more, not the user name. Leave **Temporary** on and
+give the person the password by a channel your site trusts. At their
+first sign-in Keycloak asks for a new one, which only they know.
 
 Choose **Save**, and confirm. Signing in counts wrong passwords: several
 in quick succession lock the account for a while (the realm's brute-force
@@ -149,28 +145,26 @@ and lets you lift it.
 ## 4. Make the accounts in Heimdall and Vulcan
 
 Neither application has an account for the user until the user signs in
-to it through Keycloak once. Heimdall cannot add the user to a group, or
-make it an API key, before then.
+to it through Keycloak once. Heimdall cannot add the user to a group
+before then.
 
 In a browser that reaches the box ([Reaching the box from another
-machine](reach-the-box.md)), as the new user:
+machine](reach-the-box.md)), the person:
 
-1. Open `https://heimdall.safbox.internal/`, choose **Login with
-   SAFBox**, and sign in on the **Sign in to SAFBox** page. A person
-   with a temporary password sets a new one here. Heimdall makes a
+1. Opens `https://heimdall.safbox.internal/`, chooses **Login with
+   SAFBox**, and signs in on the **Sign in to SAFBox** page with the
+   temporary password, then sets a new one. Heimdall makes a
    regular (not administrator) account, with the user's email, first and
    last name from Keycloak.
-2. If the user works in Vulcan, open `https://vulcan.safbox.internal/`
-   and sign in from its **SAFBox** tab in the same way. Vulcan makes a
-   regular account, in no project yet; a project's administrator adds it to a project in
-   Vulcan.
-3. Sign out of both applications. For a service account, that ends its
-   use of the browser.
+2. If they work in Vulcan, opens `https://vulcan.safbox.internal/` and
+   signs in from its **SAFBox** tab in the same way. Vulcan makes a
+   regular account, in no project yet; a project's administrator adds it
+   to a project in Vulcan.
 
 Heimdall and Vulcan keep their accounts when the Keycloak user changes
 or goes: disabling the user in Keycloak stops it signing in, but the
-application accounts, and any Heimdall API key (step 6), remain until
-you delete them in the application.
+application accounts, and any Heimdall API key the user made, remain
+until you delete them in the application.
 
 ## 5. Add the Heimdall account to a group
 
@@ -209,40 +203,12 @@ from Keycloak at each sign-in, but the box does not turn that on: if it
 is ever turned on, Heimdall removes every user from the groups made in
 Heimdall at their next sign-in.
 
-## 6. Make a Heimdall API key
+## Scripts and pipelines
 
-An API key lets a script act in Heimdall as the user it belongs to:
-upload evaluations, list them and read them. It cannot edit or delete an
-evaluation, or use the group and user pages; those need a browser
-sign-in. Heimdall shows a key once, when it makes it, and keeps only a
-hash of it. Store it where your site keeps secrets.
-
-| Whose key | Who makes it | How | Where its uploads go |
-|---|---|---|---|
-| the user's own | the user, signed in (for a service account, in the browser session of step 4, before signing out) | menu under your initials, **My Profile**, **Show API Keys**, **Add API Key**; give it a name and copy it | the user's evaluations, and the groups named at upload |
-| any user's | Heimdall's administrator, who is asked for their own password | **Admin Panel**, the user's **Edit** icon, **Show API Keys**, **Add API Key** | as the user's own |
-| a group's | the group's owner | the group's **Edit** dialog, **Manage API Keys**, **Add API Key** | always that group; suits a pipeline with no person behind it, which needs no Keycloak user at all |
-
-A user who signs in through Keycloak is not asked for a password on
-**My Profile**.
-
-### Uploading with a key
-
-Heimdall reads the key from the
-`Authorization` header, after `Api-Key `. `public` is required; `groups`
-is optional, a comma-separated list of the numeric ids of groups the
-key's user belongs to:
-
-```
-curl -sS -H "Authorization: Api-Key $HEIMDALL_API_KEY" \
-  -F "data=@results.json" -F "filename=results.json" -F "public=false" -F "groups=3" \
-  https://heimdall.safbox.internal/evaluations
-```
-
-Heimdall answers `201` with the new evaluation's id. A group the user is
-not in is left out without an error. Heimdall's pages do not show a
-group's numeric id: in the browser, open **Groups** with the developer
-tools' network tab open and read `id` in the response to `groups/my`.
+A person can make their own Heimdall API key under **My Profile** to
+upload from a script. For a pipeline, use a separate service account:
+[Push data to Heimdall over the API](push-to-heimdall.md) sets one up,
+makes its key, and uploads with it.
 
 ## Keeping temp-admin
 

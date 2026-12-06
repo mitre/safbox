@@ -37,6 +37,7 @@ export default defineConfig({
           { text: 'Logins', link: '/guides/logins' },
           { text: 'Reaching the box from another machine', link: '/guides/reach-the-box' },
           { text: 'Adding a user', link: '/guides/add-a-user' },
+          { text: 'Push data to Heimdall over the API', link: '/guides/push-to-heimdall' },
           { text: 'Scanning a host', link: '/guides/scan-a-host' },
           { text: 'Your own certificates', link: '/guides/own-certificates' },
           { text: 'Trusting your CAs', link: '/guides/trust-your-cas' },

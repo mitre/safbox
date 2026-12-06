@@ -62,7 +62,7 @@ only; first boot logs a warning.
 
 ### Key types
 
-The box runs in FIPS mode, and its sshd accepts only ECDSA (nistp256,
+The box's sshd accepts only ECDSA (nistp256,
 nistp384, nistp521) and RSA keys of at least 2048 bits. It refuses
 Ed25519 keys ("Ed25519 keys are not allowed in FIPS mode"). Make an
 accepted key:

@@ -30,12 +30,14 @@ domain, `safbox.internal`; use your `safbox_domain` instead.
 
   A certificate for `safbox.internal` and `*.safbox.internal` covers them
   all.
-- Key and signature types that FIPS mode allows. The box runs in FIPS
-  mode under the `FIPS` crypto policy, and the proxy, Heimdall and Vulcan
-  follow it. Use an RSA key of 2048 bits or more (the box's own
+- Key and signature types that the box's `FIPS` crypto policy allows. Use
+  an RSA key of 2048 bits or more (the box's own
   certificate uses 3072) or an ECDSA key on P-256, P-384 or P-521, with
   SHA-256 or stronger signatures throughout the chain. Ed25519 and Ed448
   keys and SHA-1 signatures are refused.
+
+Copy the three files to the box, for example to `admin`'s home, and run
+the commands below in the directory that holds them.
 
 ## 1. Trust your site's CA on the box
 
@@ -83,18 +85,21 @@ your CA; SAFBox has no setting for that yet.
 
 ### Check it
 
-Your CA is an anchor, the store is readable, and both
-applications can reach Keycloak's name through the store they mount:
+Your CA is an anchor, the store is readable, both applications see your
+CA in the store they mount, and they still reach Keycloak's name:
 
 ```
 trust list --filter=ca-anchors | grep -A2 'label: <your CA name>'
 stat -c '%a %U %n' /etc/pki/ca-trust/extracted/pem/tls-ca-bundle.pem
+podman exec heimdall grep -cF "$(sed -n 2p site-ca.pem)" /etc/pki/ca-trust/extracted/pem/tls-ca-bundle.pem
+podman exec vulcan grep -cF "$(sed -n 2p site-ca.pem)" /etc/pki/ca-trust/extracted/pem/tls-ca-bundle.pem
 podman exec heimdall curl -sS -o /dev/null -w '%{http_code}\n' https://keycloak.safbox.internal/realms/safbox/.well-known/openid-configuration
 podman exec vulcan curl -sS -o /dev/null -w '%{http_code}\n' https://keycloak.safbox.internal/realms/safbox/.well-known/openid-configuration
 ```
 
-Expect `trust: anchor` under your CA's label, `644 root` for the bundle
-(if not, rebuild under umask 022 as above), and `200` from each `curl`.
+Expect `trust: anchor` under your CA's label, `444 root` for the bundle
+(if it is not readable by all, rebuild under umask 022 as above), `1`
+from each `grep`, and `200` from each `curl`.
 
 ## 2. Replace the proxy's certificate and key
 
@@ -104,20 +109,23 @@ never stops the proxy.
 
 ### Check the files
 
-Each name is covered, the key matches the
+Each name is covered, the key is RSA or ECDSA, the key matches the
 certificate and is not encrypted, and the box's trust store verifies the
 chain at the crypto policy's security level:
 
 ```
 while read -r name; do openssl x509 -in site.crt -noout -checkhost "$name"; done < /etc/safbox/proxy-names
+openssl x509 -in site.crt -noout -text | grep 'Public Key Algorithm'
 openssl x509 -in site.crt -noout -pubkey | sha256sum
 openssl pkey -in site.key -pubout | sha256sum
 openssl pkey -in site.key -noout -passin pass:
 openssl verify -auth_level 2 -purpose sslserver -CAfile /etc/pki/ca-trust/extracted/pem/tls-ca-bundle.pem -untrusted site.crt site.crt
 ```
 
-Expect `does match certificate` for every name, two equal sums, no
-passphrase prompt, and `site.crt: OK`.
+Expect `does match certificate` for every name, `rsaEncryption` or
+`id-ecPublicKey`, two equal sums, no error from the second `openssl pkey`,
+and `site.crt: OK`. `verify` accepts an Ed25519 certificate, but the
+proxy then fails every TLS handshake, so check the key type.
 
 ### Put them in place
 
@@ -134,7 +142,7 @@ cp site.crt /etc/safbox/tls/safbox.crt
 chown root:root /etc/safbox/tls/safbox.key /etc/safbox/tls/safbox.crt
 chmod 0600 /etc/safbox/tls/safbox.key
 chmod 0644 /etc/safbox/tls/safbox.crt
-podman exec safbox-proxy nginx -t -c /etc/nginx/safbox/nginx.conf
+podman exec safbox-proxy nginx -t -e stderr -c /etc/nginx/safbox/nginx.conf
 systemctl restart safbox-proxy.service
 ```
 
@@ -202,7 +210,7 @@ trust list --filter=ca-anchors | grep 'SAFBox local CA'
 ls -A /etc/safbox/ca
 podman exec heimdall curl -sS -o /dev/null -w '%{http_code}\n' https://keycloak.safbox.internal/realms/safbox/.well-known/openid-configuration
 systemctl start safbox-proxy-renew.service
-journalctl -u safbox-proxy-renew -n 20
+journalctl -u safbox-proxy-renew --since -10min | grep 'left as it is'
 ```
 
 Expect nothing from the first two, `200` from `curl`, and the renewal's
@@ -301,10 +309,14 @@ Check it as in step 5.
 
 The box's daily AIDE check reports changed files under `/etc`, so its
 next report lists the files these steps changed in `/etc/safbox` and
-`/etc/pki/ca-trust`. Once you have read the report and it shows only
-those, make the database describe the box as it is now:
+`/etc/pki/ca-trust`, among anything else that changed since the last
+update. Once you have read the report and can account for every change
+in it, make the database describe the box as it is now:
 
 ```
 aide --update
 mv -f /var/lib/aide/aide.db.new.gz /var/lib/aide/aide.db.gz
 ```
+
+`aide --update` exits non-zero when it finds changes; that is expected
+here.

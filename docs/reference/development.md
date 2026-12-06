@@ -231,7 +231,7 @@ to [Known failures](hardening.md#known-failures), and name it in the
 comments of the STIG thresholds.
 
 The reasons behind the build's design (the upstream compose mapping,
-secrets as environment variables, FIPS module choices) are in
+secrets as environment variables, container image choices) are in
 [Design notes](design-notes.md).
 
 ## Continuous integration

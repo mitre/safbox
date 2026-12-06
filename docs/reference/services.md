@@ -4,7 +4,7 @@ The `template_services` role runs Heimdall, Vulcan and Keycloak, each
 with its own PostgreSQL, as podman pods of Quadlet units, and one nginx
 container that terminates TLS for all of them. Images are pinned by
 digest in `ansible/group_vars/all/main.yml` and pulled at build, and
-Keycloak's FIPS image is built then, so a clone starts offline. How each
+Keycloak's image is built then, so a clone starts offline. How each
 unit maps to the applications' upstream compose files is in
 [Design notes](design-notes.md#upstream-compose-files).
 
@@ -64,7 +64,7 @@ they are made:
   `keycloak-bootstrap-admin-password` and `keycloak-safuser-password`;
   and, with Keycloak on, `heimdall-oidc-client-secret` and
   `vulcan-oidc-client-secret`. Each value comes from `openssl rand -hex`
-  (the FIPS DRBG) and reaches podman on standard input, never in a
+  and reaches podman on standard input, never in a
   command line. Containers receive them as environment variables
   ([why](design-notes.md#secrets-as-environment-variables)).
 - The `clone_proxy_tls` role (tag `proxy_tls`) makes a local CA
@@ -206,7 +206,7 @@ refuses it (HTTP 401): upload the files from
 
 ## Single sign-on (Keycloak)
 
-Keycloak 26.8.1, in FIPS strict mode, signs users in to both
+Keycloak 26.8.1 signs users in to both
 applications at `https://keycloak.safbox.internal/` (task group
 `safbox-services-keycloak`, switch `safbox_services_keycloak`). Why
 Keycloak, and how it sits behind the proxy, is in
@@ -217,8 +217,7 @@ Its realm, `safbox`, is imported on Keycloak's first start from
 switched on, and one user, `safuser`, whose Keycloak password is its own,
 not the OS account's ([Logins](../guides/logins.md)). The realm refuses
 registration, locks an account briefly after quick wrong passwords, and
-asks for 15 characters, not the user name. FIPS strict mode hashes
-passwords with PBKDF2-SHA512.
+asks for 15 characters, not the user name.
 
 Keycloak's administration console and its master realm answer to the box
 itself only. Adding a user, from the console to a Heimdall group and API
@@ -255,28 +254,3 @@ variables such as `template_services_heimdall_memory`. Measurements:
 A service's switch (`safbox_services_<name>`) decides what a template is
 built with; it does not remove a service from a box that has it. See
 [Choosing what the appliance layer does](appliance.md#choosing-what-the-appliance-layer-does).
-
-## FIPS
-
-SAFBox runs every component's crypto through a FIPS provider, under the
-host's FIPS crypto policy, except Heimdall's password hashing below. That
-is not the same as every module carrying a NIST CMVP certificate, and
-SAFBox does not claim it. Each container carries its own userspace
-crypto:
-
-| Component | Crypto module | FIPS provider on a FIPS host | CMVP certificate |
-|---|---|---|---|
-| Keycloak | Bouncy Castle FIPS 2.1.3 in Approved Mode, on Red Hat's OpenJDK 21 in UBI 9 | yes | #4943 lists 2.1.1; 2.1.3 is a patch release on that line |
-| Heimdall, Vulcan, the proxy | the RHEL 9 OpenSSL in each Red Hat UBI 9 image | yes (MD5 is refused inside them) | not claimed |
-| The three databases | the CentOS Stream 9 OpenSSL in the sclorg PostgreSQL 18 image | yes (MD5 refused, SCRAM-SHA-256 in FIPS mode) | no: an unvalidated build |
-| Heimdall's password and API key hashing | bcrypt in pure JavaScript | no | no |
-
-The one known gap is Heimdall's bcrypt, outside any FIPS provider
-(upstream [mitre/heimdall2#4145](https://github.com/mitre/heimdall2/issues/4145),
-draft fix [#4850](https://github.com/mitre/heimdall2/pull/4850)).
-Keycloak supports FIPS on RHEL 8 and 9 hosts; this EL10 host is outside
-that statement, though the container is UBI 9. Heimdall and Vulcan mount
-the host's CA trust store read-only, so they trust the same CAs as the
-host ([Trusting your CAs](../guides/trust-your-cas.md)). The tools' FIPS
-gaps are in [Tools on the box](tools.md#fips). Why these images:
-[Design notes](design-notes.md#fips-modules).

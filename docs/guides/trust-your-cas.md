@@ -98,9 +98,12 @@ The list in effect at build (the default, or `ansible/local.yml`; see
 [Site overrides](proxmox/build.md#site-overrides)) is built into the
 image. On a box that is already deployed, apply only this group from the
 repository root on your workstation, with the same `ansible/local.yml` if
-you use one (drop `-e @ansible/local.yml` for the repository defaults):
+you use one (drop `-e @ansible/local.yml` for the repository defaults).
+The playbook needs the pinned roles and collections, which the build
+installs for itself; install them once first:
 
 ```
+(cd ansible && ansible-galaxy install -r requirements.yml)
 ANSIBLE_CONFIG=ansible/ansible.cfg ansible-playbook -i <box>, -u <user> --private-key <key> \
   ansible/playbooks/safbox.yml -e @ansible/local.yml --tags safbox-site-config-ca-bundles
 ```

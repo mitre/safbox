@@ -27,7 +27,7 @@ units follow Keycloak's server guides and say so in their comments.
 | Heimdall `server`: `depends_on database (healthy)` | `Requires=` and `After=heimdall-db.service` | the database unit is ready only once healthy (`Notify=healthy`), so `After=` waits for a healthy database, as `condition: service_healthy` does |
 | Heimdall `server`: no healthcheck | a healthcheck that fetches its page, and `Notify=healthy` | the end of boot waits for a Heimdall that serves |
 | Heimdall `server`: `cert_bundles` volume at `/etc/pki/ca-trust/extracted` (ro), filled by a certs sidecar | the host's extracted trust store, read-only at the same path (`template_os_container_trust_volume`) | the `template_os` role puts the site's CA bundles there, DoD's included, instead of the sidecar |
-| Heimdall `database`: `image postgres:17` | the sclorg PostgreSQL 18 image on CentOS Stream 9, pinned by digest (`safbox_image_postgresql`), `heimdall-db.container`; its variables are `POSTGRESQL_*`, its data `/var/lib/pgsql/data`, its user 26 | the Debian-based image's OpenSSL has no FIPS provider; this one's runs it on a FIPS host |
+| Heimdall `database`: `image postgres:17` | the sclorg PostgreSQL 18 image on CentOS Stream 9, pinned by digest (`safbox_image_postgresql`), `heimdall-db.container`; its variables are `POSTGRESQL_*`, its data `/var/lib/pgsql/data`, its user 26 | the Debian-based image's OpenSSL has no FIPS provider |
 | Heimdall `database`: `restart: unless-stopped` | `Restart=always` | as for the server |
 | Heimdall `database`: `healthcheck pg_isready -U postgres`, every 30s, timeout 60s, 5 retries, start period 80s | `pg_isready` over the pod's loopback as Heimdall's role, the same timings, and `Notify=healthy` | the image's first start runs a socket-only server, so only TCP means ready |
 | Heimdall `database`: `volumes ./data` | the `heimdall-db` named volume | kept under podman's storage, created on the first start after first boot |
@@ -56,7 +56,7 @@ units follow Keycloak's server guides and say so in their comments.
 | Vulcan `db`: healthcheck `pg_isready`, every 30s, timeout 10s, 5 retries | `pg_isready` over the pod's loopback as Vulcan's role, the same timings, `Notify=healthy` | as for Heimdall's database |
 | Vulcan: the project's default network | the `vulcan` network, the pod alone on it | no other container reaches its database |
 | Vulcan `caddy` and `nginx` profiles | the TLS proxy (below) | one TLS proxy for every application |
-| Heimdall `nginx` and Vulcan's `nginx` profile: `image nginx:alpine` | Red Hat UBI 9 nginx, pinned by digest (`safbox_image_proxy`), `safbox-proxy.container`, one container for every application | its OpenSSL runs the FIPS provider on a FIPS host; TLS terminates in one place |
+| Heimdall `nginx` and Vulcan's `nginx` profile: `image nginx:alpine` | Red Hat UBI 9 nginx, pinned by digest (`safbox_image_proxy`), `safbox-proxy.container`, one container for every application | Alpine's OpenSSL has no FIPS provider; TLS terminates in one place |
 | Heimdall `nginx` and Vulcan's `nginx` profile: `X-Forwarded-For $proxy_add_x_forwarded_for` | `X-Forwarded-For $remote_addr` | the proxy is the box's edge, so the client's own `X-Forwarded-For` is dropped: otherwise a client could name any address to the applications' sign-in rate limits |
 | proxy: `ports 80, 443` | the same, on the host network; 443 serves each application by name, 80 redirects (`nginx.conf`) | the host network reaches the pods' loopback-only ports |
 | proxy: templates and certs volumes | `nginx.conf` and the start page (`template_services` role) and the certificate first boot makes, all read-only | the configuration comes from the build and the certificate from first boot, so neither is baked into the image; read-only, since the proxy only reads them |
@@ -146,14 +146,12 @@ user from any group made in Heimdall at their next sign-in.
 ## Keycloak
 
 Keycloak is the one single sign-on server considered that both gives
-Heimdall and Vulcan real sign-on (OIDC) and documents a FIPS mode that
-runs here. Authelia and Kanidm are lighter but document no FIPS mode, so
-SAFBox would have to make that claim for them; 389 Directory Server has a
-FIPS mode but is LDAP only, so each application would still show its own
-login form.
+Heimdall and Vulcan real sign-on (OIDC) and documents a FIPS mode.
+Authelia and Kanidm are lighter but document none; 389 Directory Server
+is LDAP only, so each application would still show its own login form.
 
 It runs from an image the build makes from Keycloak's image, pinned by
-digest, and the four Bouncy Castle FIPS jars its FIPS guide asks for,
+digest, and the four Bouncy Castle FIPS jars its guide asks for,
 pinned by sha256; the Containerfile and the jars' sums stay on the box in
 `/etc/safbox-keycloak`. Inside the Heimdall and Vulcan pods, Keycloak's
 name points at the host (`AddHost`), so they reach it at the issuer URL
@@ -177,22 +175,18 @@ which only its pod reaches, so the row fetches the `safbox` realm's
 OpenID configuration from the loopback port instead: the first request of
 every sign-in.
 
-## FIPS modules
+## Container images
 
 The proxy uses `ubi9/nginx-126` rather than upstream Heimdall's
 `nginx:alpine` because Alpine's OpenSSL has no FIPS provider. UBI 9, not
 UBI 10: UBI 10 images need an x86-64-v3 CPU, and AlmaLinux's `x86_64_v2`
-build runs on x86-64-v2. The containers' FIPS module is the RHEL 9 one
-inside each image, not the host's RHEL 10 module; that is documented
-rather than recorded as a finding, because the containers run a FIPS
-provider under the host's policy.
+build runs on x86-64-v2.
 
 The databases run the sclorg PostgreSQL 18 image on CentOS Stream 9, in
 place of the upstream compose files' `postgres:17` and
-`postgres:18-alpine`, whose OpenSSL has no FIPS provider at all. Its
-provider is an unvalidated CentOS Stream build of the RHEL 9 module. Red
-Hat's own PostgreSQL images, whose module is RHEL's, need a Red Hat
-account to pull and may not be redistributed in a template. Each
+`postgres:18-alpine`, whose OpenSSL has no FIPS provider. Red Hat's own
+PostgreSQL images need a Red Hat account to pull and may not be
+redistributed in a template. Each
 application signs in to its database as a role of its own that owns
 that database, with SCRAM-SHA-256 only, over the pod's loopback; the
 image's own access list, which trusts every connection over the socket
