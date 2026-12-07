@@ -15,10 +15,12 @@ clone (below).
 | `template_seal` | build, its own play | build record, scan results, scrub, delete the build user |
 | `clone_grow_disk` | first boot | hands a clone's larger disk to the growing volumes |
 | `clone_accounts` | first boot | settles `admin` and makes `safuser` |
+| `clone_domain` | build, first boot, and `safbox domain` | every file that names the box's domain |
 | `clone_secrets` | first boot | the services' secrets as podman secrets |
 | `clone_proxy_tls` | first boot, and daily with `--tags renew` | the local CA, the proxy's certificate, trust, renewal |
 | `clone_heimdall_admin` | its own unit, at every boot after Heimdall is up | changes Heimdall's administrator password from its throwaway value |
 | `clone_heimdall_scans` | its own unit, after Heimdall is up | imports the build-gate scans into Heimdall |
+| `clone_heimdall_upload` | its own unit, after Heimdall is up | Heimdall's upload account and its API key |
 
 ## Choosing what the appliance layer does
 
@@ -118,6 +120,7 @@ in this order, each with its tag:
 |---|---|---|
 | `clone_grow_disk` | `grow_disk` | always: it hands a clone's larger disk to the growing volumes ([Give it more disk](../guides/deploy-a-clone.md#give-it-more-disk)) |
 | `clone_accounts` | `accounts` (`admin`, `safuser` for one account) | `admin` with `safbox_base_admin`, `safuser` with `safbox_base_safuser` ([Accounts](accounts.md)) |
+| `clone_domain` | `domain` | always: every file that names the box's domain, for the domain chosen at deployment ([Putting the box on your own domain](../guides/deploy-a-clone.md#putting-the-box-on-your-own-domain)) |
 | `clone_secrets` | `secrets` | any of `safbox_services_heimdall`, `safbox_services_vulcan` and `safbox_services_keycloak`: the services' secrets as podman secrets ([What first boot makes](services.md#what-first-boot-makes)) |
 | `clone_proxy_tls` | `proxy_tls` | `safbox_services_proxy`: the proxy's certificate |
 
@@ -147,13 +150,20 @@ services (`systemctl start heimdall.service vulcan.service
 safbox-proxy.service`) or reboot. Every role keeps what an earlier run
 made.
 
-Three more tags run parts that are not first boot:
+Five more tags run parts that are not first boot:
+
+- `domain-change`: moving the box to another domain, which
+  `safbox domain <name>` runs
+  ([Putting the box on your own domain](../guides/deploy-a-clone.md#putting-the-box-on-your-own-domain)).
 
 - `renew`: the renewal of the proxy's certificate
   ([Renewal](services.md#renewal)).
 - `heimdall-admin`: the change of Heimdall's administrator password from
   its throwaway value, which `safbox-heimdall-admin.service` runs at every
   boot ([Heimdall's administrator](services.md#heimdall-s-administrator)).
+- `heimdall-upload`: Heimdall's upload account and its API key, which
+  `safbox-heimdall-upload.service` makes once
+  ([Heimdall's upload account](services.md#heimdall-s-upload-account)).
 - `heimdall-scans`: the import of the build's scan results into Heimdall,
   which `safbox-heimdall-scans.service` runs once
   ([The build's scan results](services.md#the-build-s-scan-results-in-heimdall)).

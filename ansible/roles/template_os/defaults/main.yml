@@ -45,12 +45,20 @@ template_os_desktop_console_mode:
 # default) is fetched or copied, checked against its sha256, read as
 # certificates, and installed in the system trust store, one anchor file
 # per certificate. Certificates of a bundle no longer listed are removed.
+# An optional bundle (the DoD one) that cannot be had is skipped with a
+# warning; anchors an earlier run installed for it stay, since it is still
+# listed. The record says what was installed and what was skipped, and why.
 # The group runs at build (baked into the image) or against a deployed box
 # (--tags safbox-site-config-ca-bundles,
 # docs/guides/trust-your-cas.md).
 
 # Downloads and archive members, in /var/tmp, which the seal clears.
 template_os_trust_work_dir: /var/tmp/safbox-trust
+
+# The record of the last run: the bundles installed and those skipped, with
+# the reason. Root's alone, beside the box's other settings. The safbox
+# validation profile reads it at this path (safbox-trust-1).
+template_os_trust_record: "{{ safbox_etc_dir }}/trust-bundles.json"
 
 # Services that read the trust store when they start. After the store
 # changes, those running are restarted (on a deployed box; at build none

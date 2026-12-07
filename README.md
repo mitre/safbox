@@ -19,7 +19,7 @@ What's inside:
   builds the same way) in FIPS mode, with the DISA RHEL 10 STIG applied to
   show how STIG hardening works with SAF
 
-SAFBox is not fully hardened, and cannot be, because hardening needs to be
+SAFBox is not fully hardened off-the-shelf, and cannot be, because hardening needs to be
 tailored to each environment it is deployed in. Before using it on a real
 network, look at
 the box's own scan results in its Heimdall to see which STIG settings are

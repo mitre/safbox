@@ -30,6 +30,16 @@
         group: root
         mode: '0644'
 
+# Before the services: their units read the files it writes. Every tag of
+# a service and of the proxy runs it, and Firefox's bookmarks are part of
+# it on a desktop build.
+- name: The box's domain
+  tags: [safbox-services-heimdall, safbox-services-vulcan, safbox-services-keycloak, safbox-services-proxy,
+         safbox-services-firefox]
+  block:
+    - name: Every file that names the box's domain
+      ansible.builtin.import_tasks: domain.yml
+
 - name: Heimdall
   when: safbox_services_heimdall | default(true) | bool
   tags: [safbox-services-heimdall]
@@ -57,13 +67,3 @@
   block:
     - name: The nginx TLS proxy for the enabled applications
       ansible.builtin.import_tasks: proxy.yml
-
-# Desktop builds only (safbox_desktop_enabled).
-- name: Firefox bookmarks
-  when:
-    - safbox_services_firefox | default(true) | bool
-    - safbox_desktop_enabled | default(false) | bool
-  tags: [safbox-services-firefox]
-  block:
-    - name: Firefox bookmarks for the services on a desktop build
-      ansible.builtin.import_tasks: firefox.yml

@@ -79,6 +79,83 @@ the clone a new instance ID: at the next boot cloud-init applies the keys
 to `admin` again and makes new host keys, so SSH clients see a new host
 key. Set `safuser`'s password as `admin` with `sudo passwd safuser`.
 
+## Putting the box on your own domain
+
+The box serves its applications under one domain: the start page at the
+domain itself, and `heimdall.<domain>`, `vulcan.<domain>` and
+`keycloak.<domain>`. It is `safbox.internal` unless you choose another
+when you deploy the box. Choose it before the first boot. First boot then
+sets up the names, the certificate and its local CA, single sign-on and
+the administrators' sign-in names (`admin@<domain>`) for it.
+
+### With cloud-init user data
+
+With Terraform, a cloud, or anything else that takes cloud-init user
+data, add:
+
+```yaml
+write_files:
+  - path: /etc/safbox/deploy.yml
+    content: |
+      domain: lab.example.org
+```
+
+The name must be a DNS name of two or more labels, such as
+`lab.example.org`, not an IP address. First boot stops with a message in
+`journalctl -u safbox-firstboot` if it is not, or if the file holds any
+other setting. Correct the file and reboot.
+
+### On Proxmox VE
+
+The Cloud-Init tab has no field for user data. Either:
+
+- Put the same lines in a snippet and attach it as vendor data. The
+  storage needs the Snippets content type, and the file goes on the node,
+  for example as `/var/lib/vz/snippets/safbox-domain.yml`:
+
+  ```yaml
+  #cloud-config
+  write_files:
+    - path: /etc/safbox/deploy.yml
+      content: |
+        domain: lab.example.org
+  ```
+
+  ```
+  qm set <vmid> --cicustom vendor=local:snippets/safbox-domain.yml
+  ```
+
+  Vendor data keeps the Cloud-Init tab's user, key and password.
+- Or deploy with the default, and once first boot is done, before anyone
+  uses the box, run as `admin`:
+
+  ```
+  safbox domain lab.example.org
+  ```
+
+  It writes the new names, makes a new local CA and certificate for
+  them, points single sign-on at them and restarts the services. The
+  administrators keep signing in as `admin@safbox.internal`.
+  `safbox domain --help` says when it refuses: for example when the proxy
+  serves a certificate of your own
+  ([Putting your own certificates on a running SAFBox](own-certificates.md)).
+
+### Then
+
+- Point your DNS at the box for the domain and its three names (a
+  wildcard record `*.lab.example.org` covers the three), or add them to
+  each client's hosts file ([Reaching the box](reach-the-box.md)).
+- Import the box's local CA on the clients
+  ([Trust its certificate](reach-the-box.md#trust-its-certificate)). It
+  signs only names under your domain.
+- The validation profile needs no setting: it reads the box's domain.
+
+To see the box's domain:
+
+```
+sudo cat /etc/safbox/domain
+```
+
 ## Give it more disk
 
 A clone's disk starts at the template's size. To give it more, resize

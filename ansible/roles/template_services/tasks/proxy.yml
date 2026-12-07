@@ -9,38 +9,12 @@
     name: "{{ template_services_proxy_image }}"
     state: present
 
-# First boot makes the certificate with the first-boot play's proxy_tls
-# role (the template_os role ships the play; it runs the role while this group is
-# on), which reads the served names. A certificate already generated keeps
-# the names it was made with; docs/reference/services.md says how to
-# regenerate it.
-- name: Record the served names for the certificate
-  ansible.builtin.copy:
-    content: "{{ template_services_proxy_names | join('\n') }}\n"
-    dest: "{{ template_services_proxy_names_file }}"
-    owner: root
-    group: root
-    mode: '0644'
+# The served names, the hosts entries, nginx's configuration and the
+# start page's links name the box's domain: the clone_domain role writes
+# them (tasks/domain.yml). First boot makes the certificate for those
+# names with the first-boot play's clone_proxy_tls role.
 
-- name: Check which hosts files exist
-  ansible.builtin.stat:
-    path: "{{ item }}"
-  loop: "{{ template_services_proxy_hosts_files }}"
-  register: template_services_proxy_hosts_stat
-
-# One marked block per file, rewritten whole, so an application switched
-# off loses its name.
-- name: Map the served names to the box itself
-  ansible.builtin.blockinfile:
-    path: "{{ item.item }}"
-    marker: "# {mark} SAFBox proxy names (services role)"
-    block: "127.0.0.1 {{ template_services_proxy_names | join(' ') }}"
-  loop: "{{ template_services_proxy_hosts_stat.results }}"
-  loop_control:
-    label: "{{ item.item }}"
-  when: item.stat.exists
-
-# Read before the configuration is written, so the restart handler
+# Read before the Quadlet unit is written, so the restart handler
 # knows whether this is a deployed box (certificate exists) or a build.
 - name: Check whether first boot has generated the certificate
   ansible.builtin.stat:
@@ -54,15 +28,6 @@
     owner: root
     group: root
     mode: '0755'
-
-- name: Configure nginx for the enabled applications
-  ansible.builtin.template:
-    src: nginx.conf.j2
-    dest: "{{ template_services_proxy_conf_dir }}/nginx.conf"
-    owner: root
-    group: root
-    mode: '0644'
-  notify: Restart the proxy
 
 - name: Create the start page directory
   ansible.builtin.file:
@@ -99,14 +64,6 @@
     owner: root
     group: root
     mode: '0755'
-
-- name: List the services the start page reports
-  ansible.builtin.template:
-    src: site-status.services.j2
-    dest: "{{ template_services_status_list }}"
-    owner: root
-    group: root
-    mode: '0644'
 
 - name: Install the start page's status units
   ansible.builtin.template:

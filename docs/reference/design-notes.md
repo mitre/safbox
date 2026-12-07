@@ -129,6 +129,24 @@ in a command line; the tasks that hold it or the session token are
 `no_log`. It checks each file against `manifest.json`'s sha256 and
 uploads each scan Heimdall does not list yet. It makes no API key.
 
+## Heimdall's upload account
+
+`safbox-heimdall-upload.service` runs the `clone_heimdall_upload` role
+once Heimdall answers. It is a role and unit of its own, not part of the
+scans' import: that import runs only on a template that holds scan
+results, once per box by a marker, while every box gets the upload
+account, and the key's podman secret is its own marker.
+
+It is a local Heimdall user, not a Keycloak user. A Keycloak user has no
+Heimdall account until it signs in through a browser, so nothing could
+give it a key or a group at first boot, and its password would also open
+Vulcan. The local account's password is made, sent once and kept
+nowhere: Heimdall lets its administrator make a key for another user
+with the administrator's own password. The account is looked up before
+it is made, since Heimdall answers a second account for the same email
+with a server error rather than a conflict. It is a user key, not a
+group key: a group key can upload but cannot list what it uploaded.
+
 Each file is sent as the upload's content, the HDF JSON itself. Sent by
 path, Ansible's `uri` module base64-encodes the file part, which Heimdall
 does not decode: it would keep the encoded text under
@@ -142,6 +160,28 @@ way to sign in, and Heimdall would then ask `safuser` for a password it
 never had before it edits its profile or makes its own API keys. The
 other way is Heimdall's group sync from Keycloak, which removes every
 user from any group made in Heimdall at their next sign-in.
+
+## The box's domain
+
+The domain is chosen at deployment, not at build, so one published
+template serves any site. First boot writes every file that names it
+before Keycloak, Heimdall and Vulcan first start: Keycloak then imports a
+realm for the chosen names, and each application makes its administrator
+for them, so no admin API is needed. The applications read their
+addresses from environment files (`EnvironmentFile=`) and the pods get
+Keycloak's name from a Quadlet drop-in, so the build's unit files name
+no domain. The input is a file cloud-init writes (`write_files`), not a
+key of cloud-init's own: cloud-init's schema warns about keys it does not
+know.
+
+`safbox domain` moves a box that has already started its services. The
+realm is imported on Keycloak's first start only, so the two clients'
+addresses change through Keycloak's admin API, as `temp-admin`. Users'
+emails never change: Heimdall knows a user by email, and a new one makes
+a second account, apart from the user's evaluations and groups. The
+administrators keep `admin@` the first domain for the same reason; first
+boot records it (`/etc/safbox/admin-email`) for the units that sign in
+as them.
 
 ## Keycloak
 

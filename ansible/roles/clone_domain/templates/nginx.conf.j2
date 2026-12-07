@@ -1,6 +1,6 @@
 # {{ ansible_managed }}
 # SAFBox TLS proxy: name-based virtual hosts on 443, one per enabled
-# application (<application>.{{ safbox_domain }}), proxying to the
+# application (<application>.{{ clone_domain_name }}), proxying to the
 # application's pod on the loopback address, and a default server with the
 # start page for every other name and the bare address. Port 80 redirects
 # to HTTPS.
@@ -60,13 +60,13 @@ http {
         return 301 https://$host$request_uri;
     }
 
-    # The default server: {{ safbox_domain }}, the bare address and any name
+    # The default server: {{ clone_domain_name }}, the bare address and any name
     # not below get the start page, the SAFBox documentation site, with the
     # status.json the welcome page reads.
     server {
         listen 443 ssl default_server;
         http2 on;
-        server_name {{ safbox_domain }};
+        server_name {{ clone_domain_name }};
         root /etc/nginx/safbox/html;
         # An error_page here replaces every inherited one, so the
         # plain-HTTP-to-HTTPS redirect (497) is repeated.
@@ -80,7 +80,8 @@ http {
             add_header Cache-Control "no-store";
         }
     }
-{% for app in template_services_proxy_apps if app.enabled | bool %}
+{% for app in clone_domain_settings.apps %}
+{% set host = app.name ~ "." ~ clone_domain_name %}
 {% if app.name == 'heimdall' %}
 
     # Heimdall, after upstream's nginx/conf/default.conf.template
@@ -93,7 +94,7 @@ http {
     server {
         listen 443 ssl;
         http2 on;
-        server_name {{ app.host }};
+        server_name {{ host }};
 
         client_max_body_size 100m;
 
@@ -128,7 +129,7 @@ http {
     server {
         listen 443 ssl;
         http2 on;
-        server_name {{ app.host }};
+        server_name {{ host }};
 
         client_max_body_size 100m;
 
@@ -164,7 +165,7 @@ http {
     server {
         listen 443 ssl;
         http2 on;
-        server_name {{ app.host }};
+        server_name {{ host }};
 
         proxy_set_header Host $host;
         proxy_set_header X-Forwarded-For $remote_addr;
@@ -176,7 +177,7 @@ http {
         proxy_busy_buffers_size 256k;
 
         location = / {
-            return 302 https://{{ app.host }}/realms/safbox/account/;
+            return 302 https://{{ host }}/realms/safbox/account/;
         }
         location / {
             proxy_pass http://127.0.0.1:{{ app.loopback_port }};

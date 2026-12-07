@@ -21,6 +21,10 @@ Pod=vulcan.pod
 Environment=NODE_ENV=production
 Environment=DATABASE_HOST=127.0.0.1
 Environment=POSTGRES_USER={{ template_services_vulcan_db_user }}
+# The settings that name the box's domain: VULCAN_APP_URL,
+# VULCAN_ADMIN_EMAIL and, with Keycloak, the issuer and the callback
+# (first boot's clone_domain role writes the file).
+EnvironmentFile={{ template_services_env_dir }}/vulcan.env
 {% for name, value in template_services_vulcan_settings | dictsort %}
 Environment={{ name }}={{ value }}
 {% endfor %}

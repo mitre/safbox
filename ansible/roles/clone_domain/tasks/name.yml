@@ -1,0 +1,103 @@
+---
+# The domain (clone_domain_name), recorded in /etc/safbox/domain, and the
+# administrators' sign-in name (clone_domain_admin_email), recorded once.
+
+- name: Look for the box's record and the deploy file
+  ansible.builtin.stat:
+    path: "{{ item }}"
+  loop:
+    - "{{ clone_domain_record }}"
+    - "{{ clone_domain_deploy_file }}"
+  register: clone_domain_found
+
+- name: Read the box's record of its domain
+  when: clone_domain_found.results[0].stat.exists
+  ansible.builtin.slurp:
+    src: "{{ clone_domain_record }}"
+  register: clone_domain_record_raw
+
+- name: Read the deploy file
+  when: clone_domain_found.results[1].stat.exists
+  ansible.builtin.slurp:
+    src: "{{ clone_domain_deploy_file }}"
+  register: clone_domain_deploy_raw
+
+# An empty file reads as nothing, which counts as no setting.
+- name: Parse the deploy file
+  ansible.builtin.set_fact:
+    clone_domain_deploy: >-
+      {{ ((clone_domain_deploy_raw.content | b64decode | from_yaml) or {})
+         if clone_domain_deploy_raw is not skipped else {} }}
+
+# A misspelt key would otherwise be ignored and the box would come up on
+# the default domain without a word.
+- name: Refuse a deploy file that is not a mapping of known settings
+  ansible.builtin.assert:
+    that:
+      - clone_domain_deploy is mapping
+      - clone_domain_deploy.keys() | difference(['domain']) | length == 0
+    fail_msg: >-
+      {{ clone_domain_deploy_file }} must be a YAML mapping whose only setting is
+      domain (for example "domain: lab.example.org"); correct it and run first boot again
+      (reboot the box)
+    quiet: true
+
+# Names are not case-sensitive; the box writes them in lower case.
+- name: Name the recorded domain
+  ansible.builtin.set_fact:
+    clone_domain_recorded: >-
+      {{ (clone_domain_record_raw.content | b64decode | trim) if clone_domain_record_raw is not skipped else '' }}
+
+- name: Choose the domain
+  ansible.builtin.set_fact:
+    clone_domain_name: >-
+      {{ (clone_domain_new | string | trim
+          or clone_domain_recorded
+          or (clone_domain_deploy.domain | default('', true) | string | trim)
+          or clone_domain_settings.default_domain) | lower }}
+
+- name: Refuse a name that is not a DNS name
+  ansible.builtin.assert:
+    that: clone_domain_name is match(clone_domain_pattern)
+    fail_msg: >-
+      "{{ clone_domain_name }}" is not a domain the box can serve: it must be a DNS name of
+      two or more labels (letters, digits and inner hyphens, such as lab.example.org),
+      not an IP address and without a trailing dot
+    quiet: true
+
+- name: Report a deploy file the box no longer follows
+  when:
+    - clone_domain_deploy.domain | default('', true) | string | trim | lower not in ['', clone_domain_name]
+    - clone_domain_new | string | trim == ''
+  ansible.builtin.debug:
+    msg: >-
+      {{ clone_domain_deploy_file }} names {{ clone_domain_deploy.domain }}, but the box is on
+      {{ clone_domain_name }} ({{ clone_domain_record }}); the deploy file counts on first
+      boot only. To move the box, run: safbox domain <name>
+
+- name: Record the domain
+  ansible.builtin.copy:
+    content: "{{ clone_domain_name }}\n"
+    dest: "{{ clone_domain_record }}"
+    owner: root
+    group: root
+    mode: '0644'
+
+# Written once: a later change of domain keeps it (see defaults).
+- name: Record the administrators' sign-in name
+  ansible.builtin.copy:
+    content: "admin@{{ clone_domain_name }}\n"
+    dest: "{{ clone_domain_admin_email_record }}"
+    force: false
+    owner: root
+    group: root
+    mode: '0644'
+
+- name: Read the administrators' sign-in name
+  ansible.builtin.slurp:
+    src: "{{ clone_domain_admin_email_record }}"
+  register: clone_domain_admin_email_raw
+
+- name: Name the administrators' sign-in name
+  ansible.builtin.set_fact:
+    clone_domain_admin_email: "{{ clone_domain_admin_email_raw.content | b64decode | trim }}"

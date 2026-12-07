@@ -181,7 +181,7 @@ template_os_trust_convert:
 
 # The keys a bundle entry may carry; any other key is refused rather than
 # ignored. version is informational (the pinned DoD bundle records DISA's).
-template_os_trust_entry_keys: [name, url, path, sha256, format, member, version]
+template_os_trust_entry_keys: [name, url, path, sha256, format, member, version, optional]
 
 # ---------------------------------------------------------------------------
 # First boot and safuser

@@ -6,8 +6,12 @@
 # from (url, fetched by the box, or path, a file on the machine running
 # Ansible), its sha256, its format (a key of template_os_trust_convert)
 # and, for a zip archive, the member that holds the certificates. Nothing
-# is trusted unless every entry is valid and every download and file
-# matches its sha256.
+# is trusted unless every entry is valid and every required download and
+# file matches its sha256. An optional bundle (optional: true, as the DoD
+# one is) that cannot be fetched or copied, or does not match its sha256,
+# is skipped with a warning and the run goes on; its file is not read.
+# The record (template_os_trust_record) says what was installed and what
+# was skipped, and why.
 - name: Fetch, check and install the CA bundles
   vars:
     template_os_trust_source: >-
@@ -25,6 +29,7 @@
           - item.path is not defined or (item.path is string and item.path is abs)
           - item.sha256 is defined and item.sha256 is string and item.sha256 is match('^[0-9a-f]{64}$')
           - item.format is defined and item.format in template_os_trust_convert
+          - item.optional is not defined or item.optional is boolean
           - >-
             item.member is not defined
             or (item.member is string and item.member | length > 0 and item.member is not match('/')
@@ -34,7 +39,8 @@
           (lowercase letters, digits and hyphens), exactly one of url or path (an absolute
           path), a sha256 of 64 lowercase hex digits, a format, one of
           {{ template_os_trust_convert.keys() | list }}, and, for a zip archive, a member
-          (a relative path inside it, without ..); its keys must be among
+          (a relative path inside it, without ..), and optional, if given, true or false;
+          its keys must be among
           {{ template_os_trust_entry_keys }}.
         quiet: true
       loop: "{{ safbox_trust_bundles }}"
@@ -66,6 +72,8 @@
 
     # get_url verifies the download against the sha256 and fails, keeping
     # nothing, on a mismatch; a file already there with that sha256 is kept.
+    # A failure fails the run only for a required bundle; an optional one is
+    # skipped below.
     - name: Download each bundle given by URL and verify its sha256
       ansible.builtin.get_url:
         url: "{{ item.url }}"
@@ -77,7 +85,11 @@
       loop: "{{ safbox_trust_bundles | selectattr('url', 'defined') | list }}"
       loop_control:
         label: "{{ item.name }}"
+      register: template_os_trust_download
+      failed_when: template_os_trust_download is failed and not (item.optional | default(false))
 
+    # A missing file fails the copy for a required bundle; an optional one
+    # that is missing is not copied, and is skipped below.
     - name: Copy each bundle given as a local path to the box
       ansible.builtin.copy:
         src: "{{ item.path }}"
@@ -88,6 +100,7 @@
       loop: "{{ safbox_trust_bundles | selectattr('path', 'defined') | list }}"
       loop_control:
         label: "{{ item.name }}"
+      when: not (item.optional | default(false)) or item.path is file
 
     # The file on the box, whichever way it arrived, is the one read below.
     - name: Checksum each bundle on the box
@@ -99,10 +112,10 @@
         label: "{{ item.name }}"
       register: template_os_trust_stat
 
-    - name: Refuse a bundle whose sha256 does not match
+    - name: Refuse a required bundle whose sha256 does not match
       ansible.builtin.assert:
         that:
-          - item.stat.checksum | default('') == item.item.sha256
+          - item.stat.checksum | default('') == item.item.sha256 or item.item.optional | default(false)
         fail_msg: >-
           Trust bundle {{ item.item.name }}: the sha256 of {{ item.item.url | default(item.item.path) }}
           ({{ item.stat.checksum | default('missing') }}) does not match the configured {{ item.item.sha256 }}
@@ -110,6 +123,60 @@
       loop: "{{ template_os_trust_stat.results }}"
       loop_control:
         label: "{{ item.item.name }}"
+
+    # Listed before anything is installed, so the anchors an earlier run
+    # installed for a bundle skipped now can be kept: the bundle is still
+    # listed, and they matched its pin when they were installed.
+    - name: Find the SAFBox anchor files on the box
+      ansible.builtin.find:
+        paths: "{{ template_os_trust_anchor_dir }}"
+        patterns: "safbox-*"
+        file_type: any
+      register: template_os_trust_installed
+
+    - name: Start with no bundle skipped
+      ansible.builtin.set_fact:
+        template_os_trust_skipped: []
+
+    # Only an optional bundle gets here without a matching file: a required
+    # one has already failed the run.
+    - name: Skip each optional bundle that could not be had, noting why
+      vars:
+        template_os_trust_download_result: >-
+          {{ template_os_trust_download.results | selectattr('item.name', 'eq', item.item.name) | first | default({}) }}
+        # get_url names its temporary file in a checksum failure; the name
+        # is dropped so the record stays the same from one run to the next.
+        template_os_trust_skip_reason: >-
+          {{ ('the download from ' ~ item.item.url ~ ' failed: '
+              ~ template_os_trust_download_result.msg | default('no reason given')
+                | regex_replace('The checksum for [^ ]+ did not match', 'The checksum did not match'))
+             if item.item.url is defined else
+             (item.item.path ~ ' is not a file on the machine running Ansible')
+             if not item.stat.exists else
+             ('the sha256 of ' ~ item.item.path ~ ' is ' ~ item.stat.checksum
+              ~ ', not the configured ' ~ item.item.sha256) }}
+        # The anchor files of this bundle, named as certificates.json.j2 names them.
+        template_os_trust_bundle_anchor_pattern: >-
+          ^safbox-{{ item.item.name }}-[0-9a-f]{16}[.]{{ template_os_trust_anchor_ext }}$
+      ansible.builtin.set_fact:
+        template_os_trust_skipped: >-
+          {{ template_os_trust_skipped + [{
+               'name': item.item.name,
+               'version': item.item.version | default(''),
+               'reason': template_os_trust_skip_reason,
+               'anchors_kept': template_os_trust_installed.files | map(attribute='path') | map('basename')
+                 | select('match', template_os_trust_bundle_anchor_pattern)
+                 | sort}] }}
+      loop: "{{ template_os_trust_stat.results }}"
+      loop_control:
+        label: "{{ item.item.name }}"
+      when: item.stat.checksum | default('') != item.item.sha256
+
+    - name: List the bundles to install
+      ansible.builtin.set_fact:
+        template_os_trust_to_install: >-
+          {{ safbox_trust_bundles
+             | rejectattr('name', 'in', template_os_trust_skipped | map(attribute='name') | list) | list }}
 
     - name: Extract the certificate member of each archive
       ansible.builtin.unarchive:
@@ -119,7 +186,7 @@
         include: ["{{ item.member }}"]
         owner: root
         group: root
-      loop: "{{ safbox_trust_bundles | selectattr('member', 'defined') | list }}"
+      loop: "{{ template_os_trust_to_install | selectattr('member', 'defined') | list }}"
       loop_control:
         label: "{{ item.name }}"
 
@@ -129,7 +196,7 @@
           {{ template_os_trust_convert[item.format]
              + [template_os_trust_work_dir ~ '/' ~ item.name ~ '/' ~ item.member
                 if item.member is defined else template_os_trust_source] }}
-      loop: "{{ safbox_trust_bundles }}"
+      loop: "{{ template_os_trust_to_install }}"
       loop_control:
         label: "{{ item.name }}"
       register: template_os_trust_read
@@ -145,7 +212,7 @@
           - template_os_trust_certs | selectattr('bundle', 'eq', item.name) | list | length > 0
         fail_msg: "Trust bundle {{ item.name }} holds no certificate in format {{ item.format }}"
         quiet: true
-      loop: "{{ safbox_trust_bundles }}"
+      loop: "{{ template_os_trust_to_install }}"
       loop_control:
         label: "{{ item.name }}"
 
@@ -161,13 +228,6 @@
         label: "{{ item.file }}"
       notify: Trust store changed
 
-    - name: Find the SAFBox anchor files on the box
-      ansible.builtin.find:
-        paths: "{{ template_os_trust_anchor_dir }}"
-        patterns: "safbox-*"
-        file_type: any
-      register: template_os_trust_installed
-
     - name: Remove the anchors of certificates no longer configured
       ansible.builtin.file:
         path: "{{ item }}"
@@ -175,9 +235,45 @@
       loop: >-
         {{ template_os_trust_installed.files | map(attribute='path') | map('basename')
            | difference(template_os_trust_certs | map(attribute='file'))
+           | difference(template_os_trust_skipped | map(attribute='anchors_kept') | flatten)
            | map('regex_replace', '^', template_os_trust_anchor_dir ~ '/') | list }}
       notify: Trust store changed
 
     # The store is current before any later role fetches over TLS.
     - name: Update the trust store now
       ansible.builtin.meta: flush_handlers
+
+    - name: Create the root-only settings directory for the record
+      ansible.builtin.file:
+        path: "{{ template_os_trust_record | dirname }}"
+        state: directory
+        owner: root
+        group: root
+        mode: '0700'
+
+    - name: Record the bundles installed and those skipped
+      ansible.builtin.template:
+        src: trust-bundles.json.j2
+        dest: "{{ template_os_trust_record }}"
+        owner: root
+        group: root
+        mode: '0600'
+
+    # The run goes on; the warning is the last word of the task group so it
+    # is not lost in the output above.
+    - name: Warn about each optional bundle skipped
+      ansible.builtin.debug:
+        msg:
+          - >-
+            WARNING: trust bundle {{ item.name }}{{ (' ' ~ item.version) if item.version else '' }}
+            was NOT installed: {{ item.reason }}
+          - >-
+            The run goes on without it. To trust it, give the pinned file as a local path
+            (path: instead of url:), or update the pin if the publisher has released a new file;
+            see docs/guides/trust-your-cas.md. To stop trying, leave it out of safbox_trust_bundles.
+          - >-
+            Certificates an earlier run installed from it, which stay trusted while it is listed:
+            {{ item.anchors_kept | length }}.
+      loop: "{{ template_os_trust_skipped }}"
+      loop_control:
+        label: "{{ item.name }}"

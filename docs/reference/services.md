@@ -29,9 +29,12 @@ the network.
 
 ## Names
 
-The domain is `safbox_domain` in group_vars (default `safbox.internal`;
-`.internal` is reserved for private networks and never resolves on the
-internet). On the box, `/etc/hosts` maps the domain and each application's
+The box's domain is chosen when it is deployed, and is `safbox.internal`
+when none is given (`.internal` is reserved for private networks and never
+resolves on the internet): see
+[Putting the box on your own domain](../guides/deploy-a-clone.md#putting-the-box-on-your-own-domain).
+`sudo cat /etc/safbox/domain` shows it. First boot writes every file that
+names it (the `clone_domain` role). On the box, `/etc/hosts` maps the domain and each application's
 name to 127.0.0.1, so the box's own browser opens them. Cloud-init
 rewrites `/etc/hosts` at boot where its `manage_etc_hosts` is on (Proxmox
 turns it on), so the same entries go in its template,
@@ -54,6 +57,16 @@ The units are installed and enabled at build but start only once their
 secrets exist. [First boot](appliance.md#first-boot) is the only place
 they are made:
 
+- The `clone_domain` role (tag `domain`) writes every file that names
+  the box's domain, for the domain chosen at deployment: the served names
+  (`/etc/safbox/proxy-names`), the hosts entries, nginx's configuration,
+  the start page's links, each application's addresses
+  (`/etc/safbox/env/<application>.env`, which its container reads), the
+  pods' name for Keycloak, the realm Keycloak imports, and Firefox's
+  bookmarks on a desktop build. It records the domain in
+  `/etc/safbox/domain` and the administrators' sign-in name in
+  `/etc/safbox/admin-email`. The build runs it too, with the default, so
+  the build VM is a working box to check.
 - The `clone_secrets` role (tag `secrets`) makes each service's secrets
   as podman secrets: Heimdall's `heimdall-database-password`,
   `heimdall-jwt-secret`, `heimdall-api-key-secret`,
@@ -69,7 +82,7 @@ they are made:
   ([why](design-notes.md#secrets-as-environment-variables)).
 - The `clone_proxy_tls` role (tag `proxy_tls`) makes a local CA
   (`/etc/safbox/ca/ca.crt` and its key, valid ten years, limited to names
-  under `safbox_domain`, in a root-only directory the proxy does not
+  under the box's domain, in a root-only directory the proxy does not
   mount), signs a certificate for exactly the served names (listed in
   `/etc/safbox/proxy-names`) as `/etc/safbox/tls/safbox.crt`, with its
   RSA 3072 key `safbox.key`, and adds the CA to the system trust store as
@@ -103,7 +116,12 @@ Keycloak's realm at its first start, so change it there too (the
 client's **Credentials** tab in the administration console). The
 administrators' passwords and `safuser`'s initial Keycloak password are
 read on each application's first start only, so replacing those secrets
-later changes nothing.
+later changes nothing. Replacing `heimdall-api-key-secret` makes every
+Heimdall API key stop working, the upload account's
+(`heimdall-upload-api-key`) among them: Heimdall signs each key with it.
+For a new upload key, remove that secret too and start
+`safbox-heimdall-upload.service`
+([Push data to Heimdall](../guides/push-to-heimdall.md#_1-read-the-key)).
 
 ## Renewal
 
@@ -140,8 +158,8 @@ follow [Your own certificates](../guides/own-certificates.md).
 ## Accounts
 
 Each application has one local account, its administrator,
-`admin@safbox.internal` (`admin@` the domain), made on its first start
-with the password first boot made, as the way in while Keycloak is down
+`admin@safbox.internal` (`admin@` the domain the box first booted with),
+made on its first start with the password first boot made, as the way in while Keycloak is down
 or switched off. Everyone else signs in through Keycloak and gets a
 regular account in each application at their first sign-in. Where each
 password is: [Logins](../guides/logins.md).
@@ -170,6 +188,19 @@ administrator's first sign-in. After Heimdall's database is made anew
 (its `heimdall-db` volume removed), run
 `sudo systemctl start safbox-heimdall-admin.service` to change the
 password at once instead of at the next boot.
+
+### Heimdall's upload account
+
+Heimdall also has a local account for pipelines,
+`ci-upload@safbox.internal` (`ci-upload@` the domain), a plain user in
+the group `pipelines`, with an API key kept as the podman secret
+`heimdall-upload-api-key`. `safbox-heimdall-upload.service` makes them
+once Heimdall answers, signed in as the administrator with its first
+password, and does not run again once the secret exists. Nobody signs in
+as the account; its password is kept nowhere. Using the key:
+[Push data to Heimdall](../guides/push-to-heimdall.md). The group is
+`template_services_heimdall_upload_group` in the role's defaults, empty
+for none.
 
 ## The build's scan results in Heimdall
 

@@ -379,13 +379,34 @@ end
 control 'safbox-trust-1' do
   impact 1.0
   title 'The site CA roots are in the system trust store'
-  desc 'The DoD PKI roots, or the bundles a site configures, are trusted by OpenSSL, curl and the containers.'
+  desc 'The roots of each CA bundle the box installed (the DoD PKI by default) are trusted by OpenSSL, curl and the containers. ' \
+       'An optional bundle the box skipped (the DoD one, when it could not be downloaded or no longer matched its pin) is reported, not failed.'
 
+  # The site CA bundles task group records what it installed and what it
+  # skipped on its last run. A box without the record skipped nothing.
+  record_file = '/etc/safbox/trust-bundles.json'
+  skipped = file(record_file).exist? ? Array(json(record_file).params['skipped']) : []
   trusted = command('trust list --filter=ca-anchors').stdout
-  input('trusted_roots').each do |label|
-    describe "#{label} in the system trust store" do
-      subject { trusted }
-      it { should match(/^\s+label: #{Regexp.escape(label)}$/) }
+
+  # A plain list of labels, as older site inputs files give, belongs to no
+  # bundle, so every label in it is checked.
+  roots = input('trusted_roots')
+  roots = { 'listed' => roots } if roots.is_a?(Array)
+
+  roots.each do |bundle, labels|
+    skip_entry = skipped.find { |entry| entry['name'] == bundle.to_s }
+    if skip_entry
+      describe "Trust bundle #{bundle}" do
+        skip "Trust bundle #{bundle} was skipped, so its roots are not checked (#{skip_entry['anchors_kept'].to_i} " \
+             "anchors from an earlier run kept): #{skip_entry['reason']}"
+      end
+      next
+    end
+    Array(labels).each do |label|
+      describe "#{label} in the system trust store" do
+        subject { trusted }
+        it { should match(/^\s+label: #{Regexp.escape(label)}$/) }
+      end
     end
   end
 end

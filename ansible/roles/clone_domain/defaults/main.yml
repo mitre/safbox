@@ -1,0 +1,72 @@
+---
+# clone_domain role of the first-boot play: the box's domain, chosen when
+# the box is deployed, and every file that names it. The build runs it
+# too, with the default domain, so the build VM is a working box to
+# check; first boot runs it again on each clone and rewrites every file.
+# `safbox domain <name>` (tasks/change.yml) moves a fresh box to another
+# domain.
+
+# Its settings, written by the template_services role at build: the
+# default domain (safbox_domain in group_vars), the applications the build
+# switched on and where each file goes.
+clone_domain_settings_file: "{{ safbox_firstboot_dir }}/domain-settings.yml"
+
+# The domain a deployer chooses, written by cloud-init before first boot
+# (write_files), as one mapping:
+#   domain: lab.example.org
+# Without the file, or without a domain in it, the box keeps the default.
+clone_domain_deploy_file: "{{ safbox_etc_dir }}/deploy.yml"
+
+# The box's record of its domain, written on first boot and by `safbox
+# domain`: the one place later runs, the validation profile and people
+# read it from.
+clone_domain_record: "{{ safbox_etc_dir }}/domain"
+
+# The administrators' sign-in name, admin@ the domain the box first booted
+# with. Heimdall and Vulcan make their administrator from it on their
+# first start and never again, so it is recorded once and kept through a
+# later change of domain.
+clone_domain_admin_email_record: "{{ safbox_etc_dir }}/admin-email"
+
+# A domain asked for by name (`safbox domain <name>`). It wins over the
+# record and the deploy file.
+clone_domain_new: ""
+
+# A lower-case DNS name of two or more labels: letters, digits and inner
+# hyphens, 63 characters a label at most, 253 in all, the last label not
+# all digits (so never an IP address), no trailing dot.
+clone_domain_pattern: '^(?=.{1,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9]*[a-z]([a-z0-9-]{0,61}[a-z0-9])?$'
+
+# Firefox on a desktop build: the system-wide enterprise policy file and
+# the bookmarks' icons. A bookmark's icon is embedded in the policy as a
+# data: URI: Firefox's Bookmarks policy ignores any other kind of icon
+# URL. The default icon is the SAF logo the desktop installs
+# (safbox-platform-desktop); Vulcan has no logo of its own, so it keeps
+# the SAF logo too.
+clone_domain_firefox_policies_file: /etc/firefox/policies/policies.json
+clone_domain_firefox_bookmark_icon: /usr/share/pixmaps/saf-logo.svg
+clone_domain_firefox_bookmark_icon_type: image/svg+xml
+# The applications with a logo of their own: each file is in files/, taken
+# unchanged from the application's upstream repository at the release
+# whose image the box runs (both Apache-2.0):
+#   heimdall  its orange logo on a transparent background, mitre/heimdall2
+#             apps/frontend/src/assets/logo-orange-tsp.svg at v2.15.0
+#             (commit bfd7539a0966833da97364fb94108c5697ba21e7)
+#   keycloak  its admin console's favicon, keycloak/keycloak
+#             js/apps/admin-ui/public/favicon.svg at 26.8.1
+#             (commit 24ed1dadf3f246a555adb6d3d4a99e9b3003fb3b)
+clone_domain_firefox_app_icons:
+  heimdall:
+    file: firefox/heimdall-logo.svg
+    type: image/svg+xml
+  keycloak:
+    file: firefox/keycloak-logo.svg
+    type: image/svg+xml
+
+# `safbox domain`: Keycloak's loopback port is read from the settings; the
+# script that changes the two clients' addresses runs inside the keycloak
+# container (files/keycloak-clients.sh).
+clone_domain_keycloak_container: keycloak
+# Where to tell people to look when the proxy serves a site's own
+# certificate, which `safbox domain` will not replace.
+clone_domain_own_certificates_doc: docs/guides/own-certificates.md

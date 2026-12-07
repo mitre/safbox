@@ -18,7 +18,7 @@ clone_proxy_tls_cert: "{{ clone_proxy_tls_dir }}/safbox.crt"
 clone_proxy_tls_ca_key: "{{ clone_proxy_tls_ca_dir }}/ca.key"
 clone_proxy_tls_ca_cert: "{{ clone_proxy_tls_ca_dir }}/ca.crt"
 # The names the proxy serves, one per line, the domain first (written by
-# the template_services role at build).
+# the clone_domain role, on first boot and by `safbox domain`).
 clone_proxy_tls_names_file: "{{ clone_proxy_tls_etc_dir }}/proxy-names"
 # Renewal (tasks/renew.yml): renew when the certificate expires within this
 # many days, or now with clone_proxy_tls_renew_force; then restart the

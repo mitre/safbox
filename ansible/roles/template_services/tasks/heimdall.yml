@@ -96,7 +96,6 @@
       # play's clone_heimdall_scans role, which imports the template's build-gate
       # scan results into Heimdall (safbox-heimdall-scans.service).
       {{ {'clone_heimdall_scans_url': 'http://127.0.0.1:' ~ template_services_heimdall_loopback_port,
-          'clone_heimdall_scans_admin_email': 'admin@' ~ safbox_domain,
           'clone_heimdall_scans_admin_secret': 'heimdall-admin-password',
           'clone_heimdall_scans_service': 'heimdall.service',
           'clone_heimdall_scans_dir': template_services_heimdall_scans_dir,
@@ -124,6 +123,45 @@
     name: safbox-heimdall-scans.service
     enabled: true
 
+# The account for pipelines and its API key, once per box after Heimdall
+# answers (defaults/main.yml, template_services_heimdall_upload_*): the
+# clone_heimdall_upload role's settings beside the play, and the unit that
+# runs it.
+- name: Tell the clone_heimdall_upload role where Heimdall is
+  ansible.builtin.copy:
+    content: |
+      # Written by the SAFBox template_services role: the settings of the first-boot
+      # play's clone_heimdall_upload role, which makes Heimdall's upload account and
+      # its API key (safbox-heimdall-upload.service).
+      {{ {'clone_heimdall_upload_url': 'http://127.0.0.1:' ~ template_services_heimdall_loopback_port,
+          'clone_heimdall_upload_service': 'heimdall.service',
+          'clone_heimdall_upload_admin_secret': 'heimdall-admin-password',
+          'clone_heimdall_upload_key_secret': template_services_heimdall_upload_key_secret,
+          'clone_heimdall_upload_group': template_services_heimdall_upload_group | default('', true)}
+         | to_nice_yaml(indent=2) }}
+    dest: "{{ template_services_heimdall_upload_file }}"
+    owner: root
+    group: root
+    mode: '0644'
+
+- name: Install the unit that makes the upload account and its key
+  ansible.builtin.template:
+    src: safbox-heimdall-upload.service.j2
+    dest: /etc/systemd/system/safbox-heimdall-upload.service
+    owner: root
+    group: root
+    mode: '0644'
+  notify: Reload systemd units
+
+- name: Reload systemd for the upload account's unit
+  ansible.builtin.meta: flush_handlers
+
+# Enabled, not started: it runs at boot, after Heimdall.
+- name: Make the upload account at boot
+  ansible.builtin.systemd_service:
+    name: safbox-heimdall-upload.service
+    enabled: true
+
 # The change of the administrator's bootstrap password to the real one,
 # at every boot after Heimdall answers (defaults/main.yml,
 # template_services_heimdall_admin_file): the clone_heimdall_admin role's
@@ -135,7 +173,6 @@
       # play's clone_heimdall_admin role, which changes Heimdall's administrator
       # password from its bootstrap value (safbox-heimdall-admin.service).
       {{ {'clone_heimdall_admin_url': 'http://127.0.0.1:' ~ template_services_heimdall_loopback_port,
-          'clone_heimdall_admin_email': 'admin@' ~ safbox_domain,
           'clone_heimdall_admin_secret': 'heimdall-admin-password',
           'clone_heimdall_admin_bootstrap_secret': 'heimdall-admin-bootstrap-password'} | to_nice_yaml(indent=2) }}
     dest: "{{ template_services_heimdall_admin_file }}"

@@ -1,6 +1,6 @@
 ---
 # The names the proxy serves, one per line, the domain first (written by
-# the template_services role at build): clone_proxy_tls_names.
+# the clone_domain role): clone_proxy_tls_names.
 - name: Read the names the proxy serves
   ansible.builtin.slurp:
     src: "{{ clone_proxy_tls_names_file }}"

@@ -15,8 +15,8 @@ For an account a script or pipeline uses to upload scan results, see
 [Push data to Heimdall over the API](push-to-heimdall.md).
 
 Every account and its password is in [Logins](logins.md). The examples
-use the default domain, `safbox.internal`; use your `safbox_domain`
-instead.
+use the default domain, `safbox.internal`; use your box's domain
+instead (`sudo cat /etc/safbox/domain`).
 
 ## Who is who
 
@@ -206,9 +206,10 @@ Heimdall at their next sign-in.
 ## Scripts and pipelines
 
 A person can make their own Heimdall API key under **My Profile** to
-upload from a script. For a pipeline, use a separate service account:
-[Push data to Heimdall over the API](push-to-heimdall.md) sets one up,
-makes its key, and uploads with it.
+upload from a script. For a pipeline, use the box's upload account,
+which first boot makes with its key:
+[Push data to Heimdall over the API](push-to-heimdall.md) reads the key
+and uploads with it.
 
 ## Keeping temp-admin
 

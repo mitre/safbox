@@ -22,8 +22,9 @@
     - "{{ safbox_state_dir }}"
 
 # It runs as root: root's alone to change. Only the play's YAML, its
-# configuration and the clone_ roles' YAML and the files they run
-# (grow_disk's script), so nothing else in the checkout reaches the
+# configuration and the clone_ roles' YAML, the files they use
+# (grow_disk's script, clone_domain's logos and Keycloak script) and the
+# templates they write, so nothing else in the checkout reaches the
 # image.
 - name: Create the first-boot play's directories
   ansible.builtin.file:
@@ -58,7 +59,7 @@
     mode: '0644'
   loop: >-
     {{ template_os_firstboot_roles_tree | selectattr('state', 'eq', 'file')
-       | selectattr('path', 'search', '[.]yml$|^[^/]+/files/') | list }}
+       | selectattr('path', 'search', '[.]yml$|^[^/]+/(files|templates)/') | list }}
   loop_control:
     label: "{{ safbox_firstboot_dir }}/roles/{{ item.path }}"
 

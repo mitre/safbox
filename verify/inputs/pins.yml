@@ -5,7 +5,7 @@
 # site inputs file.
 cinc_auditor_version: 7.2.1
 saf_cli_version: 1.7.0
-ansible_core_version: 2.16.16
+ansible_core_version: 2.16.19
 ansible_collections:
   ansible.posix: 2.2.2
   community.crypto: 2.26.9

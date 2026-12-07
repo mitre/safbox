@@ -216,11 +216,12 @@ tool, try it on a FIPS-mode build VM or clone.
 ### Updating the DoD bundle pin
 
 DISA replaces the file behind the pinned URL with each release, so the
-download stops matching the pin and every build fails until the pin is
-updated. The comment above `safbox_trust_bundle_dod` in
-`ansible/group_vars/all/main.yml` gives the steps: check DISA's signed
-manifest inside the zip, then set the version, sha256 and member, and the
-root fingerprints of the profile's `trust_bundle_anchors` input.
+download stops matching the pin. Builds then skip the DoD bundle with a
+warning until the pin is updated. The comment above
+`safbox_trust_bundle_dod` in `ansible/group_vars/all/main.yml` gives the
+steps: check DISA's signed manifest inside the zip, then set the version,
+sha256 and member. If the roots change, update the `dod` labels of the
+safbox profile's `trusted_roots` input too.
 
 ### Recording a new STIG deviation
 

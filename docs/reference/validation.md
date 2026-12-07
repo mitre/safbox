@@ -65,8 +65,11 @@ and with `http` that plain HTTP is redirected and that Heimdall, Vulcan
 and Keycloak each answer at their names. It sends each name to the box's
 address itself (the TLS server name, the HTTP Host header), so your
 workstation needs no DNS or hosts entry. Its inputs are the box's
-`address` and the `domain` and `expected_services` it shares with the
-safbox profile. It only reads: it signs in to nothing and changes nothing
+`address`, its `domain` (the default `safbox.internal`; give the box's
+own, `sudo cat /etc/safbox/domain` on the box, when it was deployed on
+another) and the `expected_services` it shares with the safbox profile.
+The safbox profile reads the domain from the box itself unless its
+`domain` input names one. It only reads: it signs in to nothing and changes nothing
 on the box.
 
 The proxy must refuse TLS 1.0, TLS 1.1 and ChaCha20-Poly1305, so the

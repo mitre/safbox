@@ -73,7 +73,7 @@
               the local CA signed a new certificate that does not verify against it
               ({{ clone_proxy_tls_staged_verify.stdout }} {{ clone_proxy_tls_staged_verify.stderr }});
               {{ clone_proxy_tls_cert }} is unchanged. After a change of domain the local CA
-              must be replaced (docs/reference/services.md, "Rotating the local CA")
+              must be replaced (docs/guides/own-certificates.md, "6. Replacing the local CA")
 
 - name: Move the key and certificate into place
   ansible.builtin.copy:

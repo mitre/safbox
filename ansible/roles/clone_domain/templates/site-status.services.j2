@@ -1,0 +1,6 @@
+# {{ ansible_managed }}
+# The services the start page's status.json reports: Title|unit|url.
+{% for app in clone_domain_settings.apps %}
+{{ app.title }}|{{ app.name }}.service|https://{{ app.name }}.{{ clone_domain_name }}{{ app.path | default("/") }}
+{% endfor %}
+TLS proxy|safbox-proxy.service|

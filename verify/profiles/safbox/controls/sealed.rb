@@ -66,7 +66,7 @@ end
 control 'safbox-firstboot-1' do
   impact 1.0
   title 'The first-boot unit is installed and enabled to run the first-boot play once'
-  desc 'A one-shot unit runs the first-boot play locally with the box\'s own ansible-core; the play\'s last task leaves a marker, so it never runs again. The play, its configuration, its vars and the services\' secret lists run as root, so only root can change them. Its configuration keeps module invocations out of the system log and Ansible\'s temporary files in the unit\'s runtime directory. The build writes the vars from the site\'s switches, which decide the roles the play runs: admin\'s part of clone_accounts when safbox_base_admin is on (the box has an admin_user), safuser\'s when safbox_base_safuser is, clone_secrets when Heimdall, Vulcan or Keycloak is, clone_proxy_tls when the proxy is; clone_grow_disk always runs and hands a clone\'s larger disk to the growing volumes. Only the first-boot roles (clone_) ship, none of the build\'s (template_).'
+  desc 'A one-shot unit runs the first-boot play locally with the box\'s own ansible-core; the play\'s last task leaves a marker, so it never runs again. The play, its configuration, its vars and the services\' secret lists run as root, so only root can change them. Its configuration keeps module invocations out of the system log and Ansible\'s temporary files in the unit\'s runtime directory. The build writes the vars from the site\'s switches, which decide the roles the play runs: admin\'s part of clone_accounts when safbox_base_admin is on (the box has an admin_user), safuser\'s when safbox_base_safuser is, clone_secrets when Heimdall, Vulcan or Keycloak is, clone_proxy_tls when the proxy is; clone_grow_disk always runs and hands a clone\'s larger disk to the growing volumes, and clone_domain always runs and writes every file that names the box\'s domain, from its templates and the settings the build wrote. Only the first-boot roles (clone_) ship, none of the build\'s (template_).'
 
   play_dir = '/usr/local/lib/safbox/firstboot'
   describe service('safbox-firstboot') do
@@ -81,7 +81,8 @@ control 'safbox-firstboot-1' do
   end
   %w[firstboot.yml ansible.cfg vars.yml roles/clone_grow_disk/tasks/main.yml roles/clone_grow_disk/files/grow-disk.sh
      roles/clone_accounts/tasks/main.yml roles/clone_secrets/tasks/main.yml
-     roles/clone_proxy_tls/tasks/main.yml roles/clone_heimdall_scans/tasks/main.yml].each do |name|
+     roles/clone_proxy_tls/tasks/main.yml roles/clone_heimdall_scans/tasks/main.yml
+     roles/clone_domain/tasks/main.yml roles/clone_domain/templates/nginx.conf.j2 domain-settings.yml].each do |name|
     describe file("#{play_dir}/#{name}") do
       it { should be_file }
     end

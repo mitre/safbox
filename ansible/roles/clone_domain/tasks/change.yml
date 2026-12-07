@@ -1,0 +1,257 @@
+---
+# `safbox domain <name>`: a box whose first boot is done moved to another
+# domain, for a box deployed without one (Proxmox VE has no field for
+# cloud-init user data) and not yet in use. The first-boot play runs it
+# with --tags domain-change -e clone_domain_new=<name>.
+#
+# Every check comes first, so a refusal changes nothing:
+#   - first boot has completed, and recorded the domain and the
+#     administrators' sign-in name;
+#   - the name is a DNS name, and not the domain the box is on;
+#   - the proxy serves the box's own certificate, signed by its local CA:
+#     a site's own certificate covers the old names, and only the site can
+#     make one for the new names (docs/guides/own-certificates.md);
+#   - Keycloak runs and its temporary administrator, temp-admin, still
+#     signs in with the password first boot made: the realm's two clients
+#     must be told their new addresses through Keycloak's admin API.
+# Then: every file that names the domain (tasks/main.yml), a new local CA
+# and certificate, the proxy and Keycloak restarted, the two clients'
+# addresses changed, and Heimdall and Vulcan restarted.
+#
+# What it never changes: users' emails (Heimdall knows a user by email,
+# and a new one makes a second account), and the administrators' sign-in
+# name, admin@ the first domain, which both applications made their
+# administrator with.
+
+- name: Check first boot has completed
+  ansible.builtin.stat:
+    path: "{{ safbox_firstboot_done }}"
+  register: clone_domain_change_done
+
+- name: Refuse a box whose first boot has not completed
+  ansible.builtin.assert:
+    that: clone_domain_change_done.stat.exists
+    fail_msg: >-
+      first boot has not completed on this box ({{ safbox_firstboot_done }} is missing);
+      wait for it (safbox status), or put the domain in {{ clone_domain_deploy_file }}
+      before the first boot
+    quiet: true
+
+- name: Look for the box's records of its domain and its administrators
+  ansible.builtin.stat:
+    path: "{{ item }}"
+  loop:
+    - "{{ clone_domain_record }}"
+    - "{{ clone_domain_admin_email_record }}"
+  register: clone_domain_change_records
+
+- name: Refuse a box without the records
+  ansible.builtin.assert:
+    that: clone_domain_change_records.results | map(attribute='stat.exists') | min
+    fail_msg: >-
+      {{ clone_domain_record }} or {{ clone_domain_admin_email_record }} is missing: this box's
+      first boot did not record its domain, so it cannot be moved with safbox domain
+    quiet: true
+
+- name: Read the domain the box is on
+  ansible.builtin.slurp:
+    src: "{{ clone_domain_record }}"
+  register: clone_domain_change_old_raw
+
+- name: Name the old and the new domain
+  ansible.builtin.set_fact:
+    clone_domain_old: "{{ clone_domain_change_old_raw.content | b64decode | trim }}"
+    clone_domain_wanted: "{{ clone_domain_new | string | trim | lower }}"
+
+- name: Refuse a name that is not a DNS name
+  ansible.builtin.assert:
+    that: clone_domain_wanted is match(clone_domain_pattern)
+    fail_msg: >-
+      "{{ clone_domain_wanted }}" is not a domain the box can serve: it must be a DNS name of
+      two or more labels (letters, digits and inner hyphens, such as lab.example.org),
+      not an IP address and without a trailing dot
+    quiet: true
+
+- name: Stop when the box is already on that domain
+  when: clone_domain_wanted == clone_domain_old
+  block:
+    - name: Report the box is already on that domain
+      ansible.builtin.debug:
+        msg: "the box is already on {{ clone_domain_old }}; nothing to do"
+
+    - name: End the run
+      ansible.builtin.meta: end_host
+
+- name: Read the domain settings the build wrote
+  ansible.builtin.slurp:
+    src: "{{ clone_domain_settings_file }}"
+  register: clone_domain_change_settings_raw
+
+- name: Name the domain settings
+  ansible.builtin.set_fact:
+    clone_domain_settings: "{{ clone_domain_change_settings_raw.content | b64decode | from_yaml }}"
+
+- name: Check the proxy serves the box's own certificate
+  when: clone_domain_proxy | bool
+  block:
+    # public: its paths are needed below.
+    - name: Find the certificate and the local CA
+      ansible.builtin.include_role:
+        name: clone_proxy_tls
+        tasks_from: existing
+        public: true
+
+    - name: Check the local CA signed the certificate
+      when: clone_proxy_tls_have_cert and clone_proxy_tls_have_ca
+      ansible.builtin.command:
+        argv:
+          - openssl
+          - verify
+          - -no_check_time
+          - -purpose
+          - sslserver
+          - -CAfile
+          - "{{ clone_proxy_tls_ca_cert }}"
+          - "{{ clone_proxy_tls_cert }}"
+      register: clone_domain_change_own_cert
+      changed_when: false
+      failed_when: false
+
+    - name: Refuse a site's own certificate
+      ansible.builtin.assert:
+        that: >-
+          not clone_proxy_tls_have_cert
+          or (clone_domain_change_own_cert is not skipped and clone_domain_change_own_cert.rc == 0)
+        fail_msg: >-
+          the proxy serves a certificate the box's local CA did not sign, a site's own
+          ({{ clone_proxy_tls_cert }}). safbox domain replaces only the box's own certificate:
+          get one for {{ clone_domain_wanted }} and its three names, then follow
+          {{ clone_domain_own_certificates_doc }}; or go back to the box's own certificate first
+          (step 5 there) and run safbox domain again
+        quiet: true
+
+- name: Check Keycloak's temporary administrator signs in
+  when: clone_domain_keycloak | bool
+  block:
+    - name: Read Keycloak's state
+      ansible.builtin.systemd_service:
+        name: keycloak.service
+      register: clone_domain_change_keycloak_state
+
+    - name: Refuse while Keycloak is not running
+      ansible.builtin.assert:
+        that: clone_domain_change_keycloak_state.status.ActiveState == 'active'
+        fail_msg: >-
+          Keycloak is not running (keycloak.service is {{ clone_domain_change_keycloak_state.status.ActiveState }});
+          start it (systemctl start keycloak-pod.service) and run safbox domain again
+        quiet: true
+
+    - name: Sign in to Keycloak as temp-admin
+      ansible.builtin.command:
+        argv: [podman, exec, -i, "{{ clone_domain_keycloak_container }}", bash, -s, --, check]
+        stdin: "{{ lookup('ansible.builtin.file', 'keycloak-clients.sh') }}"
+      register: clone_domain_change_kc_check
+      changed_when: false
+      failed_when: false
+
+    # The script exits 3 when the sign-in is refused.
+    - name: Refuse when temp-admin no longer signs in
+      ansible.builtin.assert:
+        that: clone_domain_change_kc_check.rc != 3
+        fail_msg: >-
+          Keycloak's temporary administrator, temp-admin, does not sign in with the password
+          first boot made: it was removed or its password changed. safbox domain needs it to give
+          the Heimdall and Vulcan clients their new addresses. Nothing was changed
+        quiet: true
+
+    - name: Refuse when Keycloak's admin CLI did not run
+      ansible.builtin.assert:
+        that: clone_domain_change_kc_check.rc == 0
+        fail_msg: >-
+          Keycloak's admin CLI did not run in the {{ clone_domain_keycloak_container }} container
+          ({{ clone_domain_change_kc_check.stderr | trim }}). Nothing was changed
+        quiet: true
+
+# Every check passed: from here on the box changes.
+- name: Write every file that names the new domain
+  ansible.builtin.import_tasks: main.yml
+
+- name: Replace the local CA and the certificate for the new names
+  when: clone_domain_proxy | bool
+  ansible.builtin.include_role:
+    name: clone_proxy_tls
+    tasks_from: replace
+
+# A proxy someone stopped stays stopped; it serves the new certificate
+# when it starts.
+- name: Restart the proxy to serve the new names and certificate
+  when: clone_domain_proxy | bool
+  ansible.builtin.import_tasks: restart.yml
+  vars:
+    clone_domain_restart_units: [safbox-proxy.service]
+
+- name: Give Keycloak its new name and its clients their new addresses
+  when: clone_domain_keycloak | bool
+  block:
+    # The pod alone: its containers are bound to it and start again after it.
+    - name: Restart Keycloak with its new name
+      ansible.builtin.systemd_service:
+        name: keycloak-pod.service
+        state: restarted
+
+    - name: Wait for Keycloak to be ready
+      ansible.builtin.systemd_service:
+        name: keycloak.service
+        state: started
+
+    - name: Wait for the safbox realm to answer
+      ansible.builtin.uri:
+        url: >-
+          http://127.0.0.1:{{ (clone_domain_settings.apps | selectattr('name', 'eq', 'keycloak') | first).loopback_port
+          }}/realms/safbox/.well-known/openid-configuration
+      register: clone_domain_change_realm
+      until: clone_domain_change_realm.status == 200
+      retries: 30
+      delay: 10
+
+    - name: Point the clients at their new addresses
+      when: clone_domain_settings.clients | length > 0
+      ansible.builtin.command:
+        argv: >-
+          {{ ['podman', 'exec', '-i', clone_domain_keycloak_container, 'bash', '-s', '--', 'update', clone_domain_name]
+             + (clone_domain_settings.clients | map(attribute='name')
+                | zip(clone_domain_settings.clients | map(attribute='redirect_path'),
+                      clone_domain_settings.clients | map(attribute='post_logout_path'))
+                | map('join', '|') | list) }}
+        stdin: "{{ lookup('ansible.builtin.file', 'keycloak-clients.sh') }}"
+      changed_when: true
+
+# Their addresses, Keycloak's name in their pods, and the new CA in the
+# trust store they mount: the pods are made again.
+- name: Restart Heimdall and Vulcan
+  ansible.builtin.import_tasks: restart.yml
+  vars:
+    clone_domain_restart_units: >-
+      {{ (['heimdall-pod.service'] if clone_domain_heimdall | bool else [])
+         + (['vulcan-pod.service'] if clone_domain_vulcan | bool else []) }}
+
+- name: Refresh the start page's links
+  when: clone_domain_proxy | bool
+  ansible.builtin.systemd_service:
+    name: safbox-site-status.service
+    state: started
+
+- name: Say what clients must do now
+  ansible.builtin.debug:
+    msg:
+      - "The box moved from {{ clone_domain_old }} to {{ clone_domain_name }}."
+      - >-
+        Names: {{ clone_domain_proxy_names | join(', ') }}. Point your DNS (or each client's hosts file)
+        at the box for them.
+      - >-
+        {{ ('New local CA: hand out /etc/pki/ca-trust/source/anchors/local-ca-safbox-proxy.crt to every
+        machine that reaches the box, and remove the old SAFBox local CA (' ~ clone_domain_old ~ ') from them.')
+        if clone_domain_proxy | bool else 'The proxy is switched off: no certificate was made.' }}
+      - "Administrators still sign in as {{ clone_domain_admin_email }}; users keep their emails."
+      - "Bookmarks and open sessions for the old names stop working."
+      - "The daily AIDE check will list the changed files: once accounted for, run aide --update."

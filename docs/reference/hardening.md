@@ -22,7 +22,7 @@ Its task group, `safbox-hardening-stig`, has a switch,
 ## Using SAFBox on a real network
 
 SAFBox applies the STIG to show how STIG hardening works with SAF. It is
-not fully hardened, and cannot be, because hardening needs to be tailored to
+not fully hardened off-the-shelf, and cannot be, because hardening needs to be tailored to
 each environment it is deployed in. An auditor or security team that wants to use it on a
 real network should start with the box's own scan results, already loaded
 in its Heimdall
@@ -137,6 +137,28 @@ anyway, as explained there). A site that has a log server sets `safbox_remote_lo
 `ansible/local.yml`. The hardening then writes
 `/etc/rsyslog.d/99-forwarding.conf` for that server, and these controls
 can pass.
+
+## USB storage is blocked
+
+The hardening stops USB storage from attaching, in two places. USBGuard blocks every
+USB device except hubs (SV-280964), and the `usb-storage` driver is disabled in
+`/etc/modprobe.d/` (SV-281288). A USB stick passed through to the box therefore shows
+up in neither `lsblk` nor the file manager.
+
+To use a stick once, for example to write an image to it, allow it until the next
+reboot:
+
+```sh
+sudo usbguard list-devices                      # the stick shows as "block"
+sudo usbguard allow-device <number>             # without -p, so no rule is kept
+sudo modprobe --ignore-install usb-storage      # load the driver, changing no setting
+lsblk                                           # unplug and replug the stick if it is missing
+```
+
+When you are done, run `sudo modprobe -r uas usb-storage`; a reboot undoes both
+steps as well. To allow USB storage for good, add a rule for the device in
+`/etc/usbguard/rules.d/` and remove the `usb-storage` lines from `/etc/modprobe.d/`.
+SV-281288 then fails, and a later hardening run puts those lines back.
 
 ## Known failures
 
@@ -342,7 +364,7 @@ Two of these change how the box behaves:
 - USB devices are blocked until a site allows them: keyboards, mice and
   storage stay blocked, and so does a device the hypervisor presents over
   USB, such as a USB tablet for the console pointer. A site allows one
-  with its own rule in `/etc/usbguard/rules.d/`.
+  with its own rule in `/etc/usbguard/rules.d/` ([USB storage is blocked](#usb-storage-is-blocked)).
 - Once the audit rules are immutable, the kernel refuses any change to
   them until the box reboots: a later playbook run that changes an audit
   rule takes effect only at the next reboot.

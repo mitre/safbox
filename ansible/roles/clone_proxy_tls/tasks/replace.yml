@@ -1,0 +1,25 @@
+---
+# A new local CA and certificate in place of the box's own, the role's
+# replace entry point: the steps of docs/guides/own-certificates.md, "6.
+# Replacing the local CA", for `safbox domain` (the clone_domain role's
+# tasks/change.yml), which has checked the box serves its own certificate,
+# not a site's. The old CA may sign only names under the old domain, so
+# the new one is made for the names in the proxy-names file now. The
+# caller restarts the proxy and the applications.
+
+- name: Remove the local CA, the certificate and the CA's trust anchor
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: absent
+  loop:
+    - "{{ clone_proxy_tls_ca_key }}"
+    - "{{ clone_proxy_tls_ca_cert }}"
+    - "{{ clone_proxy_tls_key }}"
+    - "{{ clone_proxy_tls_cert }}"
+    - "{{ clone_proxy_tls_anchor }}"
+
+# The same tasks as first boot: a CA for the new domain, a certificate for
+# the new names, and the new CA in the trust store (rebuilt, since its
+# anchor is new).
+- name: Make the new local CA and certificate
+  ansible.builtin.import_tasks: main.yml

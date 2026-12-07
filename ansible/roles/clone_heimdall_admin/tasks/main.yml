@@ -29,6 +29,15 @@
   ansible.builtin.include_vars:
     file: "{{ clone_heimdall_admin_settings_file }}"
 
+- name: Read the administrator's email
+  ansible.builtin.slurp:
+    src: "{{ clone_heimdall_admin_email_file }}"
+  register: clone_heimdall_admin_email_raw
+
+- name: Name the administrator's email
+  ansible.builtin.set_fact:
+    clone_heimdall_admin_email: "{{ clone_heimdall_admin_email_raw.content | b64decode | trim }}"
+
 - name: Read the bootstrap and the real password
   ansible.builtin.command:
     argv: [podman, secret, inspect, --showsecret, --format, "{{ '{{' }}.SecretData{{ '}}' }}", "{{ item }}"]

@@ -86,17 +86,23 @@ inputs:
     value: [heimdall, vulcan, keycloak, proxy]
   - name: domain
     description: >-
-      The domain the TLS proxy serves (safbox_domain in group_vars): the
-      start page at the domain itself, each application at
-      <application>.<domain>.
+      The domain the TLS proxy serves: the start page at the domain itself,
+      each application at <application>.<domain>. Empty reads the box's own
+      record, /etc/safbox/domain, which first boot (or `safbox domain`)
+      writes; a value pins it.
     type: String
-    value: safbox.internal
+    value: ''
   - name: trusted_roots
     description: >-
-      Labels of CA certificates that must be in the system trust store. The
-      DoD roots by default; [] for an image built without the DoD bundle.
-    type: Array
-    value: [DoD Root CA 3, DoD Root CA 4, DoD Root CA 5, DoD Root CA 6]
+      Labels of CA certificates that must be in the system trust store,
+      grouped by the name of the trust bundle that installs them (the name
+      in safbox_trust_bundles). The roots of a bundle the box records as
+      skipped are not checked; a name that is not a bundle (a CA added by
+      hand) is always checked. The DoD roots by default; {} for an image
+      built without the DoD bundle.
+    type: Hash
+    value:
+      dod: [DoD Root CA 3, DoD Root CA 4, DoD Root CA 5, DoD Root CA 6]
   # The versions pinned in ansible/group_vars/all/main.yml. Their values
   # are in verify/inputs/pins.yml, which scripts/validate.sh passes to
   # every scan.

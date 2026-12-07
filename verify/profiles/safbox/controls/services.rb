@@ -9,7 +9,9 @@
 
 services = input('expected_services')
 deployed = input('deployed')
-domain = input('domain')
+# The box's own record of its domain unless the domain input pins one.
+domain = input('domain').to_s
+domain = file('/etc/safbox/domain').content.to_s.strip if domain.empty?
 quadlet = '/etc/containers/systemd'
 pinned = /@sha256:\h{64}$/
 # The names the proxy serves besides the domain, one per application.
@@ -72,11 +74,29 @@ control 'safbox-heimdall-1' do
     end
   end
   if deployed
-    describe port(3000) do
-      its('addresses') { should eq ['127.0.0.1'] }
+    # What podman publishes, not a listening socket: podman 6 forwards the
+    # port in the firewall and holds no socket on it.
+    describe command('podman port heimdall') do
+      its('stdout.strip') { should eq '3000/tcp -> 127.0.0.1:3000' }
     end
     describe http('http://127.0.0.1:3000/') do
       its('status') { should eq 200 }
+    end
+  end
+end
+
+control 'safbox-heimdall-2' do
+  impact 0.5
+  title "Heimdall's upload account has an API key, kept as a podman secret"
+  desc "After Heimdall first answers, safbox-heimdall-upload.service makes a local Heimdall account for pipelines, ci-upload@ the box's domain, and an API key for it, kept as the root-only podman secret heimdall-upload-api-key, so a pipeline can push evaluations with no clicks first. Once the secret exists the unit does not run again."
+  only_if('Heimdall is switched off', impact: 0.0) { services.include?('heimdall') }
+
+  describe service('safbox-heimdall-upload') do
+    it { should be_enabled }
+  end
+  if deployed
+    describe command('podman secret exists heimdall-upload-api-key') do
+      its('exit_status') { should eq 0 }
     end
   end
 end
@@ -102,8 +122,10 @@ control 'safbox-vulcan-1' do
     end
   end
   if deployed
-    describe port(3001) do
-      its('addresses') { should eq ['127.0.0.1'] }
+    # What podman publishes, not a listening socket: podman 6 forwards the
+    # port in the firewall and holds no socket on it.
+    describe command('podman port vulcan') do
+      its('stdout.strip') { should eq '3000/tcp -> 127.0.0.1:3001' }
     end
     # Vulcan redirects plain HTTP unless the proxy says the client used HTTPS.
     describe http('http://127.0.0.1:3001/up', headers: { 'X-Forwarded-Proto' => 'https' }) do
@@ -137,8 +159,10 @@ control 'safbox-keycloak-1' do
     end
   end
   if deployed
-    describe port(3002) do
-      its('addresses') { should eq ['127.0.0.1'] }
+    # What podman publishes, not a listening socket: podman 6 forwards the
+    # port in the firewall and holds no socket on it.
+    describe command('podman port keycloak') do
+      its('stdout.strip') { should eq '8080/tcp -> 127.0.0.1:3002' }
     end
     describe http('http://127.0.0.1:3002/realms/safbox/.well-known/openid-configuration') do
       its('status') { should eq 200 }

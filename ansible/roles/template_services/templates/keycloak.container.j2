@@ -21,7 +21,8 @@
 #   KC_CACHE=local          one node: no cluster stack (JGroups) listening
 #   KC_HOSTNAME             the name the proxy serves Keycloak at, so every
 #                           party (the browser, both applications) sees one
-#                           issuer
+#                           issuer; in an environment file first boot's
+#                           clone_domain role writes for the box's domain
 #   KC_HTTP_ENABLED         plain HTTP inside the pod; the proxy terminates TLS
 #   KC_PROXY_HEADERS        the proxy overwrites X-Forwarded-*, believed only
 #   KC_PROXY_TRUSTED_ADDRESSES  from the keycloak network's gateway
@@ -49,7 +50,7 @@ Exec=start --optimized --import-realm
 Environment=KC_DB_URL=jdbc:postgresql://127.0.0.1:5432/{{ template_services_keycloak_db_name }}
 Environment=KC_DB_USERNAME={{ template_services_keycloak_db_user }}
 Environment=KC_CACHE=local
-Environment=KC_HOSTNAME=https://{{ template_services_keycloak_host }}
+EnvironmentFile={{ template_services_env_dir }}/keycloak.env
 Environment=KC_HTTP_ENABLED=true
 Environment=KC_PROXY_HEADERS=xforwarded
 Environment=KC_PROXY_TRUSTED_ADDRESSES={{ template_services_keycloak_gateway }}

@@ -87,16 +87,6 @@
   changed_when: false
   failed_when: template_services_keycloak_secrets.rc not in [0, 1]
 
-# Imported on Keycloak's first start only; a change here reaches a
-# deployed box's realm through Keycloak's admin console, not this file.
-- name: Install the safbox realm
-  ansible.builtin.template:
-    src: safbox-realm.json.j2
-    dest: "{{ template_services_keycloak_conf_dir }}/safbox-realm.json"
-    owner: root
-    group: root
-    mode: '0644'
-
 # The PostgreSQL settings and access list the database container mounts
 # (defaults/main.yml, PostgreSQL).
 - name: Create the directory of the PostgreSQL configuration

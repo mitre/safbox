@@ -1,0 +1,26 @@
+---
+# Restart each unit of clone_domain_restart_units that is running, the
+# role's restart entry point, so it reads the files that changed. Only a
+# unit systemd has loaded and that is active: at build the Quadlet units
+# do not exist yet (no daemon-reload has made them), on first boot they
+# exist but must not start before first boot ends, and a unit someone
+# stopped stays stopped. Asked of systemd rather than tolerating a failed
+# restart, so a restart that does fail still fails the run.
+
+- name: Read the state of each unit to restart
+  ansible.builtin.command:
+    argv: [systemctl, show, --property=LoadState, --property=ActiveState, --value, "{{ item }}"]
+  loop: "{{ clone_domain_restart_units }}"
+  register: clone_domain_restart_states
+  changed_when: false
+
+# systemctl show prints the values in systemd's own order, LoadState then
+# ActiveState, whatever order they are asked in.
+- name: Restart each running unit
+  when: item.stdout_lines == ['loaded', 'active']
+  ansible.builtin.systemd_service:
+    name: "{{ item.item }}"
+    state: restarted
+  loop: "{{ clone_domain_restart_states.results }}"
+  loop_control:
+    label: "{{ item.item }}"

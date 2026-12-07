@@ -2,7 +2,10 @@
 
 Every account a person uses on a running SAFBox, where it signs in, and
 where its first password comes from. The URLs use the default domain,
-`safbox.internal`; use your `safbox_domain` instead.
+`safbox.internal`; use your box's domain instead
+(`sudo cat /etc/safbox/domain`). The administrators sign in as `admin@`
+the domain the box first booted with, which stays so after a later
+`safbox domain`.
 
 ## Apps
 
@@ -12,6 +15,7 @@ where its first password comes from. The URLs use the default domain,
 | `temp-admin` | administering Keycloak: adding users | `https://keycloak.safbox.internal/admin/master/console/`, from the box's own browser only | first boot: podman secret `keycloak-bootstrap-admin-password` | (3) |
 | `admin@safbox.internal` (Heimdall local login only) | Heimdall's administrator, and the way in while Keycloak is down | Heimdall's own sign-in form at `https://heimdall.safbox.internal/` | first boot: podman secret `heimdall-admin-password` | (4) |
 | `admin@safbox.internal` | Vulcan's administrator, and the way in while Keycloak is down | Vulcan's own sign-in form at `https://vulcan.safbox.internal/` (not the **SAFBox** tab) | first boot: podman secret `vulcan-admin-password` | (5) |
+| `ci-upload@safbox.internal` (API key only) | pipelines uploading to Heimdall ([Push data to Heimdall](push-to-heimdall.md)) | no sign-in: its API key, in the `Authorization` header | after first boot: podman secret `heimdall-upload-api-key` (the key, not a password) | (6) |
 | a user you add | a person or a pipeline using Heimdall and Vulcan | as `safuser` above | the one you set in the console | |
 
 ## Operating system
@@ -31,6 +35,7 @@ sudo podman secret inspect --showsecret --format '{{.SecretData}}' keycloak-safu
 sudo podman secret inspect --showsecret --format '{{.SecretData}}' keycloak-bootstrap-admin-password; echo   # (3)
 sudo podman secret inspect --showsecret --format '{{.SecretData}}' heimdall-admin-password; echo             # (4)
 sudo podman secret inspect --showsecret --format '{{.SecretData}}' vulcan-admin-password; echo               # (5)
+sudo podman secret inspect --showsecret --format '{{.SecretData}}' heimdall-upload-api-key; echo             # (6)
 ```
 
 The secrets are stored with no newline, so the `echo` keeps the shell's
@@ -76,7 +81,7 @@ not change when the password does.
 
 - [Adding a user](add-a-user.md): a Keycloak user for a person, and
   their Heimdall group.
-- [Push data to Heimdall over the API](push-to-heimdall.md): a service
+- [Push data to Heimdall over the API](push-to-heimdall.md): the upload
   account and its API key for a pipeline.
 - [Deploying a clone](deploy-a-clone.md): setting the accounts at
   deployment.

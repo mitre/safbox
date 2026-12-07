@@ -27,9 +27,9 @@ inputs:
     required: true
   - name: domain
     description: >-
-      The domain the TLS proxy serves (safbox_domain in group_vars), the
-      same input as the safbox profile's: each application at
-      <application>.<domain>.
+      The domain the TLS proxy serves, each application at
+      <application>.<domain>: the box's domain (sudo cat /etc/safbox/domain
+      on the box), safbox.internal unless it was deployed with another.
     type: String
     value: safbox.internal
   - name: expected_services

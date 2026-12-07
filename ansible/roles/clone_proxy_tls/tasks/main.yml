@@ -19,10 +19,11 @@
 #
 # Existing files are kept: to use your own certificate, replace safbox.crt
 # and safbox.key; to regenerate the box's own, delete those two and run
-# this role again (docs/reference/services.md). After a change of domain,
-# delete the CA's two files as well. The renew entry point (tasks/renew.yml,
-# safbox-proxy-renew.timer) signs the box's own certificate again before it
-# expires.
+# this role again (docs/guides/own-certificates.md). After a change of
+# domain, delete the CA's two files as well; the replace entry point
+# (tasks/replace.yml, run by `safbox domain`) does that. The renew entry
+# point (tasks/renew.yml, safbox-proxy-renew.timer) signs the box's own
+# certificate again before it expires.
 
 - name: Read the served names
   ansible.builtin.import_tasks: names.yml

@@ -105,9 +105,11 @@ safbox_hardening_stig: true  # apply the RHEL 10 STIG with the pinned Ansible Lo
 # CA bundles the template_os role installs in the system trust store (task
 # group safbox-site-config-ca-bundles), which the host and the Heimdall and Vulcan
 # containers then trust. The DoD PKI bundle by default (owner decision,
-# 2026-10-16): every build downloads it from dl.dod.cyber.mil. Set the list
-# to [] in ansible/local.yml to build without it, or give the pinned file as
-# a local path on a network without that host (docs/guides/trust-your-cas.md). Each entry is a mapping:
+# 2026-10-16): every build tries to download it from dl.dod.cyber.mil, and
+# goes on without it, with a warning, when it cannot. Set the list to [] in
+# ansible/local.yml to build without it, or give the pinned file as a local
+# path on a network without that host (docs/guides/trust-your-cas.md). Each
+# entry is a mapping:
 #   name     lowercase letters, digits and hyphens; names the anchor files
 #   url      fetched by the box (https://...), or
 #   path     a file on the machine running Ansible (absolute path)
@@ -116,6 +118,9 @@ safbox_hardening_stig: true  # apply the RHEL 10 STIG with the pinned Ansible Lo
 #            archive member, holds)
 #   member   for a zip archive, the file inside it in that format (a
 #            relative path, without ..)
+#   optional true to skip the bundle with a warning, instead of failing
+#            the run, when it cannot be fetched or copied or does not
+#            match its sha256; a file that does not match is never trusted
 # A pinned bundle is enabled by naming its pin. Set your own list in
 # ansible/local.yml; see docs/guides/trust-your-cas.md.
 safbox_trust_bundles:
@@ -139,12 +144,14 @@ safbox_vulcan_loopback_port: 3001
 # port beside the applications'.
 safbox_keycloak_loopback_port: 3002
 
-# The domain the box serves its applications under. .internal is reserved
-# for private use and never resolves on the public internet. The box maps
-# these names to itself in /etc/hosts and its first-boot certificate names
-# them; other machines reach the box by the same names through their own
-# DNS or hosts file (docs/reference/services.md "Names"). A site that changes it sets
-# the safbox validation profile's domain input to match.
+# The default domain the box serves its applications under. Each box's
+# domain is chosen when it is deployed (/etc/safbox/deploy.yml, written by
+# cloud-init, or `safbox domain <name>` on a fresh box), and is this one
+# when none is given (docs/guides/deploy-a-clone.md). .internal is
+# reserved for private use and never resolves on the public internet. The
+# box maps its names to itself in /etc/hosts and its first-boot
+# certificate names them; other machines reach the box by the same names
+# through their own DNS or hosts file (docs/reference/services.md "Names").
 safbox_domain: safbox.internal
 
 # The firewalld zone the box ends up in. Hardening moves the interface into
@@ -426,18 +433,21 @@ safbox_image_proxy:
 # each release, pinned by the sha256 of release 5.14 as served on
 # 2026-10-15 (Last-Modified 2026-04-28). The library's index page now sits
 # behind a sign-in, so the URL is pinned rather than scraped from it. When
-# DISA publishes a new release the download no longer matches and the run
-# fails, until the pin is updated deliberately: download the zip, check the
+# DISA publishes a new release the download no longer matches, and the
+# bundle is skipped with a warning (it is optional: many sites do not need
+# it), until the pin is updated deliberately: download the zip, check the
 # signed manifest inside it as its README describes (openssl smime -verify
 # against DoD_PKE_CA_chain.pem, whose root's fingerprint matches the one
 # published at https://crl.disa.mil), then set version, sha256 and member
-# here and the root fingerprints of the profile's trust_bundle_anchors
-# input. The member is the DER PKCS#7 of every DoD root and issuing CA
-# (49 certificates: DoD Root CA 3, 4, 5 and 6 and their subordinates).
-# Trusted while listed in safbox_trust_bundles, as it is by default.
+# here, and the dod labels of the safbox profile's trusted_roots input if
+# the roots change. The member is the DER PKCS#7 of every DoD root and
+# issuing CA (49 certificates: DoD Root CA 3, 4, 5 and 6 and their
+# subordinates). Tried while listed in safbox_trust_bundles, as it is by
+# default.
 safbox_trust_bundle_dod:
   name: dod
   version: '5.14'
+  optional: true
   url: https://dl.dod.cyber.mil/wp-content/uploads/pki-pke/zip/unclass-certificates_pkcs7_DoD.zip
   sha256: 32595adbe752df5823cedd2c6a4f206c07fcc3c1520fb831015204e9fbb75711
   format: pkcs7-der
@@ -476,7 +486,7 @@ safbox_tool_saf_cli:
 # distribution no longer offers it. The Lockdown RHEL10-STIG role needs
 # ansible-core 2.16.1 or newer.
 safbox_tool_ansible_core:
-  version: 2.16.16
+  version: 2.16.19
 
 # Collections the Ansible Lockdown RHEL10-STIG role requires (its
 # collections/requirements.yml at tag 1.2.0: community.general 11.4.0 or

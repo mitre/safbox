@@ -12,7 +12,8 @@ through Keycloak stops working. Keep the box's local CA until your
 certificate works: while it is there, going back is quick (step 5).
 
 Every command on the box runs as root. The examples use the default
-domain, `safbox.internal`; use your `safbox_domain` instead.
+domain, `safbox.internal`; use your box's domain instead
+(`sudo cat /etc/safbox/domain`).
 
 ## What you need
 
@@ -58,8 +59,9 @@ per certificate, rebuilds the store, restarts `heimdall.service` and
 `vulcan.service` if they are running, and keeps your CA in the
 configuration your next template is built from. It does not judge the
 certificates against the crypto policy, so check them first (What you
-need). Add the CA's label to the `trusted_roots` input of your site
-inputs file so validation checks it too.
+need). Add the CA's label, under your bundle's name, to the
+`trusted_roots` input of your site inputs file so validation checks it
+too.
 
 ### By hand on the box
 
@@ -282,9 +284,9 @@ This is for a box that keeps its own certificate. The renewal renews the
 certificate from the same CA every year, so replace the CA itself only
 when it must go: its key may have been copied, it nears the end of its
 ten years (the renewal's log warns once it would expire before a new
-certificate), or `safbox_domain` changed, since the CA may sign only
-names under the domain it was made for (a renewal then stops without
-touching the certificate in use, and says so).
+certificate). `safbox domain <name>` does these steps itself when it
+moves a box to another domain, since the CA may sign only names under the
+domain it was made for.
 
 It is disruptive: every machine that imported the old CA must import the
 new one, and Heimdall and Vulcan must be restarted to trust it. Keycloak

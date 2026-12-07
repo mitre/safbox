@@ -4,11 +4,14 @@
 # heimdall-scans.
 
 # Its settings, written by the template_services role at build:
-# Heimdall's loopback URL (clone_heimdall_scans_url), its administrator's
-# email and the podman secret holding the password (_admin_email,
-# _admin_secret), Heimdall's unit (_service), the scan results' directory
-# (_dir) and the marker that keeps the import from running again (_marker).
+# Heimdall's loopback URL (clone_heimdall_scans_url), the podman secret
+# holding the administrator's password (_admin_secret), Heimdall's unit
+# (_service), the scan results' directory (_dir) and the marker that keeps
+# the import from running again (_marker).
 clone_heimdall_scans_settings_file: "{{ safbox_firstboot_dir }}/heimdall-scans.yml"
+# The administrator's email, recorded by first boot's clone_domain role
+# and kept through a later change of the box's domain.
+clone_heimdall_scans_admin_email_file: "{{ safbox_etc_dir }}/admin-email"
 # The most evaluations asked for in one listing, when looking for the
 # scans Heimdall already holds.
 clone_heimdall_scans_list_limit: 1000

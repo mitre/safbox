@@ -6,8 +6,9 @@ own browser opens the names already. Another machine needs two things:
 the names must point at the box, and it must trust the box's
 certificate.
 
-The examples use the default domain, `safbox.internal`. A site that sets
-its own `safbox_domain` uses its names instead.
+The examples use the default domain, `safbox.internal`. A box deployed
+on its own domain uses its names instead (`sudo cat /etc/safbox/domain`;
+[Putting the box on your own domain](deploy-a-clone.md#putting-the-box-on-your-own-domain)).
 
 ## Point the names at the box
 
@@ -39,7 +40,7 @@ Another machine's browser warns until it trusts that CA. Either:
   it at `/etc/pki/ca-trust/source/anchors/local-ca-safbox-proxy.crt`.
 
 The box's CA can sign only TLS server certificates, and only for names
-under `safbox_domain`, never an IP address. So a machine that imports it
+under the box's domain, never an IP address. So a machine that imports it
 trusts it for nothing but the box's web names. Anyone with root on the
 box, or a copy of its CA key, can still issue certificates for those
 names.
