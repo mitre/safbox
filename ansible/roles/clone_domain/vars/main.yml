@@ -1,0 +1,21 @@
+---
+# The names the box serves, from the domain tasks/name.yml chose
+# (clone_domain_name): the start page at the domain itself and each
+# application at <application>.<domain>.
+clone_domain_heimdall_host: "heimdall.{{ clone_domain_name }}"
+clone_domain_vulcan_host: "vulcan.{{ clone_domain_name }}"
+clone_domain_keycloak_host: "keycloak.{{ clone_domain_name }}"
+# The issuer every party uses: the browser, both applications and Keycloak.
+clone_domain_issuer: "https://{{ clone_domain_keycloak_host }}/realms/safbox"
+# The domain first, then each application switched on, in the build's order.
+clone_domain_proxy_names: >-
+  {{ [clone_domain_name]
+     + (clone_domain_settings.apps | map(attribute='name')
+        | map('regex_replace', '$', '.' ~ clone_domain_name) | list) }}
+
+# Which services the build switched on (the first-boot play's vars.yml, or
+# group_vars at build).
+clone_domain_heimdall: "{{ safbox_services_heimdall | default(true) | bool }}"
+clone_domain_vulcan: "{{ safbox_services_vulcan | default(true) | bool }}"
+clone_domain_keycloak: "{{ safbox_services_keycloak | default(true) | bool }}"
+clone_domain_proxy: "{{ safbox_services_proxy | default(true) | bool }}"

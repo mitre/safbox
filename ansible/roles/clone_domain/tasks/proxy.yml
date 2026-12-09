@@ -1,0 +1,59 @@
+---
+# The proxy's part: the names it serves, the box's own hosts entries for
+# them, nginx's server names and the start page's links.
+
+# The clone_proxy_tls role reads it: the certificate names exactly these,
+# and the local CA may sign only names under the first, the domain.
+- name: Record the served names for the certificate
+  ansible.builtin.copy:
+    content: "{{ clone_domain_proxy_names | join('\n') }}\n"
+    dest: "{{ clone_domain_settings.proxy_names_file }}"
+    owner: root
+    group: root
+    mode: '0644'
+
+- name: Check which hosts files exist
+  ansible.builtin.stat:
+    path: "{{ item }}"
+  loop: "{{ clone_domain_settings.hosts_files }}"
+  register: clone_domain_hosts_stat
+
+# One marked block per file, rewritten whole, so a name the box no longer
+# serves goes with it. cloud-init rewrites /etc/hosts from its template on
+# every boot where its manage_etc_hosts is on, so the template carries the
+# block too.
+- name: Map the served names to the box itself
+  ansible.builtin.blockinfile:
+    path: "{{ item.item }}"
+    marker: "# {mark} SAFBox proxy names (services role)"
+    block: "127.0.0.1 {{ clone_domain_proxy_names | join(' ') }}"
+  loop: "{{ clone_domain_hosts_stat.results }}"
+  loop_control:
+    label: "{{ item.item }}"
+  when: item.stat.exists
+
+- name: Create the proxy configuration directory
+  ansible.builtin.file:
+    path: "{{ clone_domain_settings.proxy_conf_dir }}"
+    state: directory
+    owner: root
+    group: root
+    mode: '0755'
+
+- name: Configure nginx for the domain and the enabled applications
+  ansible.builtin.template:
+    src: nginx.conf.j2
+    dest: "{{ clone_domain_settings.proxy_conf_dir }}/nginx.conf"
+    owner: root
+    group: root
+    mode: '0644'
+  register: clone_domain_nginx_written
+
+# Read by the status timer each minute; no restart needed.
+- name: List the services the start page reports
+  ansible.builtin.template:
+    src: site-status.services.j2
+    dest: "{{ clone_domain_settings.status_list }}"
+    owner: root
+    group: root
+    mode: '0644'

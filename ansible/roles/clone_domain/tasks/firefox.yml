@@ -1,0 +1,51 @@
+---
+# Firefox's system-wide enterprise policy on a desktop build
+# (templates/policies.json.j2): the start page as the home page and a
+# bookmark for each of the box's applications.
+
+- name: Create Firefox's system policy directory
+  ansible.builtin.file:
+    path: "{{ clone_domain_firefox_policies_file | dirname }}"
+    state: directory
+    owner: root
+    group: root
+    mode: '0755'
+
+- name: Look for the SAF logo the bookmarks use as their icon
+  ansible.builtin.stat:
+    path: "{{ clone_domain_firefox_bookmark_icon }}"
+    get_checksum: false
+  register: clone_domain_firefox_icon_stat
+
+- name: Assert the SAF logo is installed
+  ansible.builtin.assert:
+    that: clone_domain_firefox_icon_stat.stat.isreg | default(false)
+    fail_msg: >-
+      {{ clone_domain_firefox_bookmark_icon }} is missing: the Firefox bookmarks'
+      icon is the SAF logo the desktop installs (safbox-platform-desktop,
+      safbox_platform_desktop)
+    quiet: true
+
+- name: Read the SAF logo for the bookmarks' icon
+  ansible.builtin.slurp:
+    src: "{{ clone_domain_firefox_bookmark_icon }}"
+  register: clone_domain_firefox_icon
+
+# Heimdall's and Keycloak's own logos ship in the role (files/), read where
+# the play runs unchanged (rstrip=false keeps every byte).
+- name: Read the applications' logos for their bookmarks' icons
+  ansible.builtin.set_fact:
+    clone_domain_firefox_app_icon_data: >-
+      {{ clone_domain_firefox_app_icon_data | default({})
+         | combine({item.key: lookup('ansible.builtin.file', item.value.file, rstrip=false)}) }}
+  loop: "{{ clone_domain_firefox_app_icons | dict2items }}"
+  loop_control:
+    label: "{{ item.key }}"
+
+- name: Set the bookmarks through Firefox's enterprise policy
+  ansible.builtin.template:
+    src: policies.json.j2
+    dest: "{{ clone_domain_firefox_policies_file }}"
+    owner: root
+    group: root
+    mode: '0644'

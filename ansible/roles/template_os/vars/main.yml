@@ -31,7 +31,7 @@ template_os_container_packages:
 template_os_container_trust_volume: /etc/pki/ca-trust/extracted:/etc/pki/ca-trust/extracted:ro
 
 # ---------------------------------------------------------------------------
-# Desktop (task group 7)
+# Desktop (safbox-platform-desktop)
 # ---------------------------------------------------------------------------
 # The distribution's "Server with GUI" environment group, the same set the
 # kickstart's graphical-server-environment installs.
@@ -82,7 +82,7 @@ template_os_desktop_avatar:
   dest: /usr/share/pixmaps/saf-avatar.png
 
 # The terminal (Ptyxis) palette "SAF Navy", written for SAFBox: the navy
-# wallpaper's colour as the background, the logo's blue for the cursor.
+# wallpaper's color as the background, the logo's blue for the cursor.
 # Ptyxis reads palettes only from the user's own data directory, so it goes
 # into /etc/skel, which every account created afterwards starts from.
 template_os_desktop_palette:
@@ -96,7 +96,7 @@ template_os_desktop_palette:
 # default can name.
 template_os_desktop_terminal_profile: a64f2cd413c97b9f9cdb8f7438946c23
 
-# A new user's dash: GNOME Shell's default favourites (gnome-shell 49's
+# A new user's dash: GNOME Shell's default favorites (gnome-shell 49's
 # org.gnome.shell favorite-apps schema default, as EL10 ships it, in its
 # order) with Firefox's desktop file put first. The distribution's
 # Firefox is the RPM, whose desktop file is firefox.desktop; the default
@@ -166,14 +166,6 @@ template_os_trust_anchor_dir: /etc/pki/ca-trust/source/anchors
 template_os_trust_anchor_ext: pem
 template_os_trust_update: [update-ca-trust, extract]
 
-# The extracted store as a hashed directory, where the policy check finds
-# the issuers of a bundle certificate the bundle itself does not carry.
-template_os_trust_system_capath: /etc/pki/ca-trust/extracted/pem/directory-hash
-
-# The system crypto policy's OpenSSL back end, which names the security
-# level (@SECLEVEL) TLS enforces; the FIPS and DEFAULT policies set 2.
-template_os_trust_policy_file: /etc/crypto-policies/back-ends/opensslcnf.config
-
 # The formats a bundle may come in, each with the command that prints its
 # certificates as PEM; the bundle file is appended. A format not listed
 # here is refused before anything is fetched.
@@ -189,7 +181,7 @@ template_os_trust_convert:
 
 # The keys a bundle entry may carry; any other key is refused rather than
 # ignored. version is informational (the pinned DoD bundle records DISA's).
-template_os_trust_entry_keys: [name, url, path, sha256, format, member, version]
+template_os_trust_entry_keys: [name, url, path, sha256, format, member, version, optional]
 
 # ---------------------------------------------------------------------------
 # First boot and safuser

@@ -42,7 +42,7 @@
         msg: >-
           WARNING: {{ clone_proxy_tls_cert }} is signed by the local CA but does not verify
           ({{ clone_proxy_tls_verify.stdout }} {{ clone_proxy_tls_verify.stderr }}); not trusting it.
-          Regenerate it (and the CA after a change of domain), docs/reference/services.md
+          Regenerate it (and the CA after a change of domain), docs/guides/own-certificates.md
 
     - name: Add the local CA to the system trust store
       when: clone_proxy_tls_verify is not skipped and clone_proxy_tls_verify.rc == 0

@@ -1,20 +1,16 @@
 # Reaching a SAFBox console on Proxmox VE (SPICE)
 
-**SPICE is the default, tested way to reach a SAFBox console on Proxmox:**
+SPICE is the default, tested way to reach a SAFBox console on Proxmox:
 in the Proxmox GUI, **Console → SPICE**, which opens the console in
 `remote-viewer` (part of virt-viewer) on your workstation. The image is
-built with the QXL display adapter that SPICE needs, so every clone has it
-without further setup. The procedure below was tested end to end on a
-desktop SAFBox clone.
+built with the QXL display adapter that SPICE needs, so every clone has
+it. The procedure below was tested end to end on a desktop SAFBox clone.
 
-It matters most for a SAFBox built with the desktop
-(`safbox_desktop_enabled`, see "A desktop build" in
-[the appliance reference](../../reference/appliance.md#a-desktop-build)), which boots to the
-GNOME login screen: compared with the browser's noVNC console, SPICE is
-quicker on a full GNOME desktop, it scales the desktop to its window (see
-[Console size](#console-size)), and with the guest's SPICE
-agent (`spice-vdagent`, installed with the desktop) it shares the
-clipboard. A headless SAFBox's text console works the same way.
+It matters most for a desktop build, which boots to the GNOME login
+screen: compared with the browser's noVNC console, SPICE is quicker, it
+scales the desktop to its window, and with the guest's SPICE agent
+(`spice-vdagent`, installed with the desktop) it shares the clipboard. A
+headless SAFBox's text console works the same way.
 
 ## Build it with the desktop
 
@@ -23,8 +19,8 @@ desktop is chosen at build time: switching it on in a clone of a headless
 template does not install GNOME, so build a desktop template and clone
 that.
 
-1. In `ansible/local.yml` (git-ignored; see
-   [Site configuration](../../reference/site-config.md)), set:
+1. In `ansible/local.yml` (git-ignored, and loaded by the build; see
+   [Site overrides](build.md#site-overrides)), set:
 
    ```
    ---
@@ -103,40 +99,21 @@ directly.
    every connection.
 
 4. The GNOME login screen appears, showing the SAF logo. Sign in as
-   `safuser` with its password: the clone's cloud-init **Password**, or,
-   when none was set, the one first boot generated (`sudo cat
-   /etc/safbox/safuser.env` as `admin` over SSH). See
-   [Accounts on a clone](build.md#accounts-on-a-clone).
+   `safuser` with its operating-system password.
 
 5. In Firefox, sign in to Heimdall or Vulcan through Keycloak as
-   `safuser`, with its Keycloak password (its own, not the login
-   password; see
-   [Accounts in the applications](../../reference/accounts.md#accounts-in-the-applications)).
-   On a clone kept by `scripts/clone-and-ssh.sh --keep` this is the
-   first Keycloak sign-in, so Keycloak asks for a new password before it
-   goes on: the release gate ran its client checks read-only and left that
-   sign-in for you (see
-   [Build and prove](build.md#_8-build-and-prove)). On a clone the gate
-   ran in full, the password was already changed and the generated one
-   no longer works.
+   `safuser`, with its Keycloak password, a different one. At the first
+   sign-in Keycloak asks for a new one.
+
+Where each password is: [Logins](../logins.md).
 
 ### Console size
 
-The login screen and the desktop come up at 1920x1080, and `remote-viewer`
-scales the picture to its window: resize, maximize or full-screen the
-window and the picture scales with it. The desktop itself does not change
-size with the window. GNOME cannot follow a SPICE client's window on the
-qxl display: the guest receives each new window size, but the display
-driver does not mark it as a resize from the host, so GNOME treats it as
-a monitor plugged in again and restores an earlier layout about as often
-as it takes the new size (see "A desktop build" in
-[the appliance reference](../../reference/appliance.md#a-desktop-build)).
-A fixed size, set at build, is what SAFBox ships instead.
+The console is fixed at 1920x1080, and `remote-viewer` scales it to its
+window. To use another size, choose it in **Settings → Displays** on the
+box; GNOME keeps it for that user.
 
-To use another size, choose it in **Settings → Displays** on the box;
-GNOME keeps it for that user (`~/.config/monitors.xml`). The SPICE client
-needs nothing enabled for this. Its "resize guest to window" setting
-(on in `remote-viewer`) makes no lasting difference and can stay as it is.
+### Port 3128
 
 The connection goes from your workstation to the node's SPICE proxy on TCP
 port **3128**, not to the VM. If `remote-viewer` reports that it cannot

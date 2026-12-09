@@ -1,0 +1,72 @@
+---
+# The box's domain: task file imported by tasks/main.yml before the
+# services, so their units find the files they read. The first-boot play's
+# clone_domain role writes every file that names the domain; this writes
+# its settings beside the play and runs it once here with the default
+# domain, so the build VM is a working box to check. Each clone's first
+# boot runs it again for the domain its deployer chose and rewrites every
+# file. On a box whose first boot is done, the role keeps the box's
+# recorded domain (`safbox domain` changes it).
+
+# Everything the role needs that is not the domain, from the services
+# switched on: each application the proxy serves, and each Keycloak client
+# with its secret named by the variable Keycloak reads it as (the
+# placeholder in the realm).
+- name: List the applications for the clone_domain role
+  ansible.builtin.set_fact:
+    template_services_domain_apps: >-
+      {{ template_services_domain_apps
+         + [{'name': item.name, 'title': item.title, 'loopback_port': item.loopback_port | int,
+             'path': item.path | default('/')}] }}
+  loop: "{{ template_services_proxy_apps | selectattr('enabled') | list }}"
+  loop_control:
+    label: "{{ item.name }}"
+  vars:
+    template_services_domain_apps: []
+
+- name: List the Keycloak clients for the clone_domain role
+  ansible.builtin.set_fact:
+    template_services_domain_clients: >-
+      {{ template_services_domain_clients
+         + [{'name': item.name, 'title': item.title, 'redirect_path': item.redirect_path,
+             'post_logout_path': item.post_logout_path, 'pkce': item.pkce | bool,
+             'secret_env': (template_services_secrets | selectattr('name', 'eq', item.secret) | first).env.keycloak}] }}
+  loop: "{{ template_services_keycloak_clients if template_services_keycloak_enabled | bool else [] }}"
+  loop_control:
+    label: "{{ item.name }}"
+  vars:
+    template_services_domain_clients: []
+
+- name: Tell the clone_domain role the default domain and the services' names
+  ansible.builtin.copy:
+    content: |
+      # Written by the SAFBox template_services role: the settings of the first-boot
+      # play's clone_domain role, which writes every file that names the box's domain.
+      {{ {'default_domain': safbox_domain,
+          'apps': template_services_domain_apps | default([]),
+          'clients': template_services_domain_clients | default([]),
+          'firefox': template_services_firefox | bool,
+          'proxy_names_file': template_services_proxy_names_file,
+          'hosts_files': template_services_proxy_hosts_files,
+          'proxy_conf_dir': template_services_proxy_conf_dir,
+          'status_list': template_services_status_list,
+          'keycloak_conf_dir': template_services_keycloak_conf_dir,
+          'env_dir': template_services_env_dir,
+          'quadlet_dir': template_os_container_quadlet_dir} | to_nice_yaml(indent=2, width=1000, sort_keys=false) }}
+    dest: "{{ template_services_domain_settings_file }}"
+    owner: root
+    group: root
+    mode: '0644'
+
+- name: Write every file that names the domain
+  ansible.builtin.include_role:
+    name: clone_domain
+
+# At build the units do not exist yet, so nothing restarts. On a box
+# being built again, what runs and reads a file that changed restarts.
+- name: Restart the running units whose domain files changed
+  ansible.builtin.include_role:
+    name: clone_domain
+    tasks_from: restart
+  vars:
+    clone_domain_restart_units: "{{ clone_domain_restart }}"

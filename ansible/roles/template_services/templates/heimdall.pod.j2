@@ -10,15 +10,15 @@ After=safbox-firstboot.service
 
 [Pod]
 PodName=heimdall
+# Quadlet's default stops the pod once no container runs, as when the
+# database restarts and takes the application with it; the containers
+# could then not start again.
+ExitPolicy=continue
 Network=heimdall.network
 PublishPort=127.0.0.1:{{ template_services_heimdall_loopback_port }}:3000
-{% if template_services_keycloak_enabled | bool %}
-# Inside the pod 127.0.0.1 is the pod itself, where nothing serves
-# Keycloak's name: podman's host-gateway is the host's address on the
-# pod's network, where the TLS proxy answers on 443, so Heimdall reaches
-# Keycloak at the issuer URL the browser uses.
-AddHost={{ template_services_keycloak_host }}:host-gateway
-{% endif %}
+# With Keycloak, a drop-in beside this file (heimdall.pod.d/keycloak-host.conf,
+# written by first boot's clone_domain role for the box's domain) maps
+# Keycloak's name to the host, where the TLS proxy answers.
 
 [Service]
 # Started only once first boot has made every secret its containers read.

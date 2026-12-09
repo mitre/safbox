@@ -61,6 +61,11 @@ template_seal_firstboot_state:
   # would describe the build VM.
   - /var/lib/aide/aide.db.gz
   - /var/lib/aide/aide.db.new.gz
+  # The build VM's records of its domain (the clone_domain role): a clone's
+  # first boot records the domain its deployer chose, and the
+  # administrators' sign-in name for it.
+  - "{{ safbox_etc_dir }}/domain"
+  - "{{ safbox_etc_dir }}/admin-email"
 # The start page's service status from the build VM (template_services role); a
 # clone's status timer writes its own within a minute of booting.
 template_seal_build_status_files:

@@ -1,0 +1,30 @@
+---
+# clone_heimdall_upload role of the first-boot play (task group
+# safbox-services-heimdall), run by safbox-heimdall-upload.service with
+# --tags heimdall-upload.
+
+# Its settings, written by the template_services role at build: Heimdall's
+# loopback URL (clone_heimdall_upload_url), the unit it runs as
+# (_service), the podman secret holding the administrator's password
+# (_admin_secret), the podman secret the key goes in (_key_secret), and
+# whether the account joins a group (_group, its name, or empty for none).
+clone_heimdall_upload_settings_file: "{{ safbox_firstboot_dir }}/heimdall-upload.yml"
+# The administrator's email, recorded by first boot's clone_domain role,
+# and the box's domain, which names the account.
+clone_heimdall_upload_admin_email_file: "{{ safbox_etc_dir }}/admin-email"
+clone_heimdall_upload_domain_file: "{{ safbox_etc_dir }}/domain"
+# The account: ci-upload@ the box's domain, a local Heimdall user. A box
+# moved to another domain later keeps the account it has, whatever its
+# domain: Heimdall knows a user by email.
+clone_heimdall_upload_local_part: ci-upload
+clone_heimdall_upload_first_name: CI
+clone_heimdall_upload_last_name: Upload
+# The name of the key in Heimdall's list of the account's API keys.
+clone_heimdall_upload_key_name: first boot
+# The account's own password is made, used once by Heimdall to store it,
+# and kept nowhere: the key is made with the administrator's password, and
+# nobody signs in as the account. Bytes of randomness, in the shape of
+# heimdall-admin-password, which Heimdall's password rules accept.
+clone_heimdall_upload_password_bytes: 16
+# The group's description in Heimdall.
+clone_heimdall_upload_group_desc: Pipelines that upload evaluations with an API key

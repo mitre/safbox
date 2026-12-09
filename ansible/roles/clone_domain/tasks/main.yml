@@ -1,0 +1,62 @@
+---
+# The box's domain and every file that names it. First boot runs this
+# before it makes the secrets and the certificate, so before Keycloak,
+# Heimdall and Vulcan first start: Keycloak then imports a realm for the
+# chosen names, and each application makes its administrator from them.
+# Nothing here needs a running service.
+#
+# The domain, first found of: a name asked for (clone_domain_new, from
+# `safbox domain`), the box's record (a box whose first boot is done keeps
+# its domain when this runs again), the deploy file cloud-init wrote, the
+# build's default. tasks/name.yml says how each is read and checked.
+#
+# Files written, each only for the services the build switched on:
+#   /etc/safbox/domain, admin-email    the records (name.yml)
+#   /etc/safbox/proxy-names            the names the certificate covers
+#   /etc/hosts, cloud-init's template  the names mapped to the box itself
+#   /etc/safbox-proxy/nginx.conf       the proxy's server names
+#   /etc/safbox/site-status.services   the start page's links
+#   /etc/safbox/env/<app>.env          each application's addresses, read
+#                                      by its container unit
+#                                      (EnvironmentFile=)
+#   <pod>.pod.d/keycloak-host.conf     Keycloak's name inside each pod
+#   /etc/safbox-keycloak/safbox-realm.json  the realm Keycloak imports
+#   /etc/firefox/policies/policies.json     Firefox's bookmarks (desktop)
+#
+# clone_domain_restart lists the units that read a file that changed. The
+# caller restarts those that run (tasks/restart.yml): none do at build,
+# where the units are not made yet, or on first boot, which comes before
+# every service.
+
+- name: Read the domain settings the build wrote
+  ansible.builtin.slurp:
+    src: "{{ clone_domain_settings_file }}"
+  register: clone_domain_settings_raw
+
+- name: Name the domain settings
+  ansible.builtin.set_fact:
+    clone_domain_settings: "{{ clone_domain_settings_raw.content | b64decode | from_yaml }}"
+
+- name: Choose the domain and record it
+  ansible.builtin.import_tasks: name.yml
+
+- name: The proxy's names, hosts entries, configuration and start page links
+  when: clone_domain_proxy | bool
+  ansible.builtin.import_tasks: proxy.yml
+
+- name: The applications' addresses and Keycloak's realm
+  ansible.builtin.import_tasks: apps.yml
+
+- name: Firefox's bookmarks on a desktop build
+  when: clone_domain_settings.firefox | bool
+  ansible.builtin.import_tasks: firefox.yml
+
+- name: List the running units to restart for the changed files
+  ansible.builtin.set_fact:
+    clone_domain_restart: >-
+      {{ (['safbox-proxy.service'] if clone_domain_nginx_written is changed else [])
+         + (['heimdall-pod.service']
+            if clone_domain_heimdall_env_written is changed or clone_domain_heimdall_pod_written is changed else [])
+         + (['vulcan-pod.service']
+            if clone_domain_vulcan_env_written is changed or clone_domain_vulcan_pod_written is changed else [])
+         + (['keycloak-pod.service'] if clone_domain_keycloak_env_written is changed else []) }}

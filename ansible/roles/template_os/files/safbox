@@ -5,13 +5,96 @@
 # only public system state plus the build record the seal step writes, and
 # exits 0 even when a field is unavailable, so it is safe for unprivileged
 # users and for the validation profile.
+#
+# `safbox domain` (root) shows the box's domain, and `safbox domain <name>`
+# moves a freshly deployed box to another one: the first-boot play's
+# clone_domain role does the work (its tasks/change.yml).
 set -euo pipefail
 export LC_ALL=C
 
+readonly SAFBOX_BIN=/usr/local/bin/safbox
+readonly FIRSTBOOT_DIR=/usr/local/lib/safbox/firstboot
+readonly DOMAIN_RECORD=/etc/safbox/domain
+
+usage() {
+  cat <<'USAGE'
+Usage: safbox [status]
+       safbox domain [<name>]
+
+  status         Show distribution, microarchitecture level, FIPS, first-boot,
+                 tool versions, services and build state
+  domain         Show the domain the box serves its applications under
+  domain <name>  Move a freshly deployed box to the domain <name>;
+                 safbox domain --help says more
+USAGE
+}
+
+domain_usage() {
+  cat <<'USAGE'
+Usage: safbox domain            show the box's domain
+       safbox domain <name>     move the box to the domain <name>
+
+The box serves its applications under one domain: the start page at
+<domain>, and heimdall.<domain>, vulcan.<domain> and keycloak.<domain>.
+The domain is chosen when the box is deployed (/etc/safbox/deploy.yml,
+written by cloud-init), and is safbox.internal when none is given.
+
+This command exists for a box deployed without one, as on Proxmox VE, which
+has no field for cloud-init user data. Run it right after the first boot,
+before anyone uses the box. It writes the box's names, makes a new local
+CA and certificate for them, gives the Heimdall and Vulcan clients in
+Keycloak their new addresses and restarts the services. It never changes
+users' emails, and the administrators keep signing in as admin@ the first
+domain. Every machine that reaches the box then needs the new CA and the
+new names.
+
+It refuses, and changes nothing, when first boot has not completed, when
+the proxy serves a site's own certificate (docs/guides/own-certificates.md),
+or when Keycloak's temporary administrator, temp-admin, no longer signs in.
+It runs as root: run by another user, it runs itself through sudo.
+USAGE
+}
+
+# The first-boot play with --tags domain-change does the work. The name is
+# checked here for its characters only, so nothing but a name reaches the
+# play's arguments; the play checks it is a DNS name.
+domain_command() {
+  case "${1:-}" in
+    -h | --help | help)
+      domain_usage
+      exit 0 ;;
+  esac
+  # Run again through sudo, by its full path: sudo's secure_path leaves
+  # /usr/local/bin out, so "sudo safbox" finds no command.
+  if [[ $EUID -ne 0 ]]; then
+    exec sudo -- "$SAFBOX_BIN" domain "$@"
+  fi
+  if [[ $# -eq 0 ]]; then
+    if [[ -r "$DOMAIN_RECORD" ]]; then
+      cat "$DOMAIN_RECORD"
+      exit 0
+    fi
+    printf 'safbox domain: %s is missing; first boot has not recorded the domain yet\n' "$DOMAIN_RECORD" >&2
+    exit 1
+  fi
+  if [[ $# -ne 1 || ! "$1" =~ ^[A-Za-z0-9.-]+$ ]]; then
+    printf "safbox domain: '%s' is not a domain name; run 'safbox domain --help'\n" "$*" >&2
+    exit 2
+  fi
+  # Ansible refuses to start without a UTF-8 locale; the status above runs
+  # in plain C.
+  export LC_ALL=C.UTF-8 ANSIBLE_CONFIG="$FIRSTBOOT_DIR/ansible.cfg" ANSIBLE_DISPLAY_SKIPPED_HOSTS=false
+  exec ansible-playbook -c local -i localhost, "$FIRSTBOOT_DIR/firstboot.yml" \
+    --tags domain-change -e "clone_domain_new=$1"
+}
+
 case "${1:-status}" in
   status) ;;
+  domain)
+    shift
+    domain_command "$@" ;;
   help | -h | --help)
-    printf 'Usage: safbox [status]\n\n  status    Show distribution, microarchitecture level, FIPS, first-boot, tool versions, services and build state\n'
+    usage
     exit 0 ;;
   *)
     printf "safbox: unknown command '%s'; run 'safbox help'\n" "$1" >&2
@@ -24,7 +107,7 @@ readonly FIRSTBOOT_UNIT=safbox-firstboot.service
 readonly OS_RELEASE=/etc/os-release
 # Where the template_tools role installs each tool (ansible/roles/template_tools/defaults).
 readonly CINC_MANIFEST=/opt/cinc-auditor/version-manifest.txt
-readonly SAF_CLI_PACKAGE=/usr/local/lib/node_modules/@mitre/saf/package.json
+readonly SAF_CLI_PACKAGE=/usr/local/lib/saf-cli/node_modules/@mitre/saf/package.json
 readonly PACKER_BIN=/usr/local/bin/packer
 
 row() { printf '%-26s %s\n' "$1:" "$2"; }
@@ -167,11 +250,42 @@ services() {
       state="not installed"
     fi
     row "$label" "${state:-unknown}"
+    if [[ "$unit" == keycloak.service && "$state" != "not installed" ]]; then
+      keycloak_readiness "$state"
+    fi
   done <<'UNITS'
 Heimdall|heimdall.service
 Vulcan|vulcan.service
+Keycloak|keycloak.service
 TLS proxy|safbox-proxy.service
 UNITS
+}
+
+# Every sign-in needs Keycloak to serve the safbox realm, so its readiness
+# is asked of the realm itself, live: the unit turns active once
+# /health/ready first answers and stays active if Keycloak stops serving
+# later. /health/ready is on the management port, which only the pod's own
+# network reaches, so any user asks the realm's OpenID configuration, the
+# first request every sign-in makes, on the HTTP port the keycloak pod
+# publishes on the loopback address for the proxy. The port is read from
+# the pod's unit, which any user may read.
+keycloak_readiness() {
+  local state=$1 port url
+  if [[ "$state" != active ]]; then
+    row "Keycloak readiness" "not checked (Keycloak is ${state:-unknown})"
+    return 0
+  fi
+  port=$(systemctl cat keycloak-pod.service 2>/dev/null | sed -n 's/.*127\.0\.0\.1:\([0-9]*\):8080.*/\1/p' | head -n 1 || true)
+  if [[ -z "$port" ]]; then
+    row "Keycloak readiness" "unknown (no published port in keycloak-pod.service)"
+    return 0
+  fi
+  url="http://127.0.0.1:${port}/realms/safbox/.well-known/openid-configuration"
+  if curl -fsS -o /dev/null --max-time 5 "$url" 2>/dev/null; then
+    row "Keycloak readiness" "ready (realm safbox answers on 127.0.0.1:${port})"
+  else
+    row "Keycloak readiness" "not ready (realm safbox does not answer on 127.0.0.1:${port})"
+  fi
 }
 
 build_info() {

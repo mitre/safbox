@@ -1,0 +1,38 @@
+# {{ ansible_managed }}
+# Makes Heimdall's account for pipelines, ci-upload@<domain>, and its API
+# key, kept as the podman secret {{ template_services_heimdall_upload_key_secret }}.
+# It runs the first-boot play with --tags heimdall-upload, which runs only
+# the clone_heimdall_upload role, signed in as Heimdall's administrator
+# with the password first boot made. Once the key's secret exists, the
+# unit does not start (ExecCondition=). For a new key, as root:
+#   podman secret rm {{ template_services_heimdall_upload_key_secret }}
+#   systemctl start safbox-heimdall-upload.service
+#
+# Ordered after heimdall.service, which is active only once Heimdall
+# answers its healthcheck (Notify=healthy), and so after first boot, and
+# after safbox-heimdall-admin.service, which gives the administrator the
+# password this signs in with. Not a first-boot role: Heimdall starts
+# after first boot, so it would wait on itself. With Heimdall not running,
+# the role makes nothing, and the next boot tries again.
+#
+# The play's temporary files are in this unit's own runtime directory.
+[Unit]
+Description=Make Heimdall's upload account and its API key
+Documentation=file:{{ template_services_firstboot_play }}
+After=heimdall.service safbox-firstboot.service safbox-heimdall-admin.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+Environment=ANSIBLE_CONFIG={{ template_services_firstboot_play | dirname }}/ansible.cfg HOME=/root
+Environment=ANSIBLE_LOCAL_TEMP=/run/safbox-heimdall-upload/ansible ANSIBLE_REMOTE_TEMP=/run/safbox-heimdall-upload/ansible
+RuntimeDirectory=safbox-heimdall-upload
+ExecCondition=/bin/sh -c '! /usr/bin/podman secret exists {{ template_services_heimdall_upload_key_secret }}'
+ExecStart=/usr/bin/ansible-playbook -c local -i localhost, {{ template_services_firstboot_play }} --tags heimdall-upload
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=safbox-heimdall-upload
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

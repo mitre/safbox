@@ -7,8 +7,7 @@ set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/../.." && pwd)
 cd "$ROOT"
 
-# Every tool the build needs, not only Packer: this is the first command
-# docs/guides/proxmox/build.md step 8 runs.
+# Every tool the build needs, not only Packer.
 scripts/check-tools.sh
 
 # The plugin insists on non-empty credentials even for validate, which never

@@ -1,0 +1,61 @@
+---
+# The upload account in the group the settings name (clone_heimdall_upload_group),
+# as a member: a pipeline that uploads with "groups=<id>" shares its
+# evaluations with the group's people. The administrator makes the group
+# when it is missing, and owns it. Heimdall lists each group with its
+# members, so a run again adds nobody twice.
+
+- name: List Heimdall's groups
+  ansible.builtin.uri:
+    url: "{{ clone_heimdall_upload_url }}/groups"
+    headers:
+      Authorization: "{{ clone_heimdall_upload_auth }}"
+    status_code: [200]
+  register: clone_heimdall_upload_groups
+  no_log: true
+
+- name: Find the group
+  ansible.builtin.set_fact:
+    clone_heimdall_upload_group_found: >-
+      {{ clone_heimdall_upload_groups.json | selectattr('name', 'eq', clone_heimdall_upload_group)
+         | first | default({}) }}
+
+- name: Make the group
+  when: clone_heimdall_upload_group_found == {}
+  ansible.builtin.uri:
+    url: "{{ clone_heimdall_upload_url }}/groups"
+    method: POST
+    headers:
+      Authorization: "{{ clone_heimdall_upload_auth }}"
+    body_format: json
+    body:
+      name: "{{ clone_heimdall_upload_group }}"
+      public: false
+      desc: "{{ clone_heimdall_upload_group_desc }}"
+    status_code: [201]
+  register: clone_heimdall_upload_group_made
+  changed_when: true
+  no_log: true
+
+- name: Name the group and its members
+  ansible.builtin.set_fact:
+    clone_heimdall_upload_group_id: >-
+      {{ clone_heimdall_upload_group_made.json.id if clone_heimdall_upload_group_made is not skipped
+         else clone_heimdall_upload_group_found.id }}
+    clone_heimdall_upload_group_members: >-
+      {{ clone_heimdall_upload_group_found.users | default([]) | map(attribute='id') | map('string') | list }}
+
+- name: Add the account to the group
+  when: clone_heimdall_upload_user.id | string not in clone_heimdall_upload_group_members
+  ansible.builtin.uri:
+    url: "{{ clone_heimdall_upload_url }}/groups/{{ clone_heimdall_upload_group_id }}/user"
+    method: POST
+    headers:
+      Authorization: "{{ clone_heimdall_upload_auth }}"
+    body_format: json
+    body:
+      userId: "{{ clone_heimdall_upload_user.id | string }}"
+      groupRole: member
+    status_code: [201]
+  changed_when: true
+  no_log: true

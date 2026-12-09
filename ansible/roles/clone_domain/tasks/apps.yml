@@ -1,0 +1,111 @@
+---
+# Each application's addresses, in an environment file its container unit
+# reads at every start (EnvironmentFile=), so a change needs a restart and
+# no new unit; Keycloak's name inside the Heimdall and Vulcan pods; and the
+# realm Keycloak imports on its first start.
+
+- name: Create the directory of the applications' environment files
+  ansible.builtin.file:
+    path: "{{ clone_domain_settings.env_dir }}"
+    state: directory
+    owner: root
+    group: root
+    mode: '0700'
+
+# They hold addresses and the administrators' sign-in name, no secret.
+- name: Write Heimdall's addresses
+  when: clone_domain_heimdall | bool
+  ansible.builtin.template:
+    src: heimdall.env.j2
+    dest: "{{ clone_domain_settings.env_dir }}/heimdall.env"
+    owner: root
+    group: root
+    mode: '0644'
+  register: clone_domain_heimdall_env_written
+
+- name: Write Vulcan's addresses
+  when: clone_domain_vulcan | bool
+  ansible.builtin.template:
+    src: vulcan.env.j2
+    dest: "{{ clone_domain_settings.env_dir }}/vulcan.env"
+    owner: root
+    group: root
+    mode: '0644'
+  register: clone_domain_vulcan_env_written
+
+- name: Write Keycloak's name
+  when: clone_domain_keycloak | bool
+  ansible.builtin.template:
+    src: keycloak.env.j2
+    dest: "{{ clone_domain_settings.env_dir }}/keycloak.env"
+    owner: root
+    group: root
+    mode: '0644'
+  register: clone_domain_keycloak_env_written
+
+# Inside a pod 127.0.0.1 is the pod itself, where nothing serves Keycloak's
+# name: podman's host-gateway is the host's address on the pod's network,
+# where the proxy answers on 443, so each application reaches Keycloak at
+# the issuer URL the browser uses. A Quadlet drop-in beside the pod's unit,
+# so the build's .pod file names no domain.
+- name: Create the pods' drop-in directories
+  when: clone_domain_keycloak | bool and (clone_domain_heimdall | bool or clone_domain_vulcan | bool)
+  ansible.builtin.file:
+    path: "{{ clone_domain_settings.quadlet_dir }}/{{ item }}.pod.d"
+    state: directory
+    owner: root
+    group: root
+    mode: '0755'
+  loop: >-
+    {{ (['heimdall'] if clone_domain_heimdall | bool else [])
+       + (['vulcan'] if clone_domain_vulcan | bool else []) }}
+
+- name: Give Heimdall's pod Keycloak's name
+  when: clone_domain_keycloak | bool and clone_domain_heimdall | bool
+  ansible.builtin.template:
+    src: keycloak-host.conf.j2
+    dest: "{{ clone_domain_settings.quadlet_dir }}/heimdall.pod.d/keycloak-host.conf"
+    owner: root
+    group: root
+    mode: '0644'
+  register: clone_domain_heimdall_pod_written
+
+- name: Give Vulcan's pod Keycloak's name
+  when: clone_domain_keycloak | bool and clone_domain_vulcan | bool
+  ansible.builtin.template:
+    src: keycloak-host.conf.j2
+    dest: "{{ clone_domain_settings.quadlet_dir }}/vulcan.pod.d/keycloak-host.conf"
+    owner: root
+    group: root
+    mode: '0644'
+  register: clone_domain_vulcan_pod_written
+
+# Quadlet makes the pods' units when systemd reloads. On first boot the
+# pods have not started yet (they are ordered after first boot), so they
+# start from the units made here.
+- name: Make the pods' units again from the new drop-ins
+  when: clone_domain_heimdall_pod_written is changed or clone_domain_vulcan_pod_written is changed
+  ansible.builtin.systemd_service:
+    daemon_reload: true
+
+- name: Create Keycloak's configuration directory
+  when: clone_domain_keycloak | bool
+  ansible.builtin.file:
+    path: "{{ clone_domain_settings.keycloak_conf_dir }}"
+    state: directory
+    owner: root
+    group: root
+    mode: '0755'
+
+# Keycloak imports it on its first start only and leaves the realm alone
+# after that: a later change of domain changes the two clients' addresses
+# through Keycloak's admin API (tasks/change.yml), and every user keeps the
+# email the import gave them.
+- name: Write the safbox realm
+  when: clone_domain_keycloak | bool
+  ansible.builtin.template:
+    src: safbox-realm.json.j2
+    dest: "{{ clone_domain_settings.keycloak_conf_dir }}/safbox-realm.json"
+    owner: root
+    group: root
+    mode: '0644'

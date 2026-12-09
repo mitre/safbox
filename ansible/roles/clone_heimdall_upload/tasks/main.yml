@@ -1,0 +1,240 @@
+---
+# A local Heimdall account for pipelines, ci-upload@ the box's domain, and
+# an API key for it, kept as the podman secret heimdall-upload-api-key, so
+# a pipeline can push evaluations without anyone clicking through
+# Heimdall first. safbox-heimdall-upload.service runs this once Heimdall
+# answers, with the first-boot play's --tags heimdall-upload:
+#
+#   ansible-playbook -c local -i localhost, /usr/local/lib/safbox/firstboot/firstboot.yml --tags heimdall-upload
+#
+#   - Once the secret exists there is nothing to do (the unit does not even
+#     start). Delete the secret and start the unit for a new key; the
+#     account and its older keys stay.
+#   - It signs in as Heimdall's administrator with the password first boot
+#     made (heimdall-admin-password). Once someone has changed that
+#     password, the sign-in is refused and the unit fails: make the key by
+#     hand (docs/guides/push-to-heimdall.md).
+#   - The account is looked up first: Heimdall answers a second account for
+#     the same email with an error, not a conflict. When it is missing, the
+#     administrator makes it, a plain user, with a password made here and
+#     kept nowhere.
+#   - It joins the group the settings name (pipelines), made when missing,
+#     as a member.
+#   - The administrator makes the key on the account's behalf; Heimdall asks
+#     for the administrator's own password for that. Heimdall shows a key
+#     once, so it goes straight into the secret.
+#   - Passwords and the key travel in the module's arguments and the
+#     requests' bodies only, never in a process argument; every task that
+#     holds one is no_log, and a failure names the HTTP status only.
+
+- name: Read the role's settings
+  ansible.builtin.include_vars:
+    file: "{{ clone_heimdall_upload_settings_file }}"
+
+- name: Check whether the key exists
+  ansible.builtin.command:
+    argv: [podman, secret, exists, "{{ clone_heimdall_upload_key_secret }}"]
+  register: clone_heimdall_upload_exists
+  changed_when: false
+  failed_when: clone_heimdall_upload_exists.rc not in [0, 1]
+
+- name: Report that the key exists
+  when: clone_heimdall_upload_exists.rc == 0
+  ansible.builtin.debug:
+    msg: "the podman secret {{ clone_heimdall_upload_key_secret }} exists; nothing to do"
+
+- name: Check whether Heimdall is running
+  when: clone_heimdall_upload_exists.rc == 1
+  ansible.builtin.command:
+    argv: [systemctl, is-active, "{{ clone_heimdall_upload_service }}"]
+  register: clone_heimdall_upload_active
+  changed_when: false
+  failed_when: false
+
+- name: Report that Heimdall is not running
+  when:
+    - clone_heimdall_upload_exists.rc == 1
+    - clone_heimdall_upload_active.rc != 0
+  ansible.builtin.debug:
+    msg: >-
+      {{ clone_heimdall_upload_service }} is {{ clone_heimdall_upload_active.stdout | default('not running', true) }}:
+      no upload account or key made; the next boot tries again
+
+- name: Make the upload account and its key
+  when:
+    - clone_heimdall_upload_exists.rc == 1
+    - clone_heimdall_upload_active.rc == 0
+  block:
+    - name: Read the box's domain and the administrator's email
+      ansible.builtin.slurp:
+        src: "{{ item }}"
+      loop:
+        - "{{ clone_heimdall_upload_domain_file }}"
+        - "{{ clone_heimdall_upload_admin_email_file }}"
+      register: clone_heimdall_upload_records
+
+    - name: Name the account and the administrator
+      ansible.builtin.set_fact:
+        clone_heimdall_upload_email: >-
+          {{ clone_heimdall_upload_local_part ~ '@'
+             ~ clone_heimdall_upload_records.results[0].content | b64decode | trim }}
+        clone_heimdall_upload_admin_email: "{{ clone_heimdall_upload_records.results[1].content | b64decode | trim }}"
+
+    - name: Read the administrator's first-boot password
+      ansible.builtin.command:
+        argv:
+          - podman
+          - secret
+          - inspect
+          - --showsecret
+          - --format
+          - "{{ '{{' }}.SecretData{{ '}}' }}"
+          - "{{ clone_heimdall_upload_admin_secret }}"
+      register: clone_heimdall_upload_admin_password
+      changed_when: false
+      no_log: true
+
+    - name: Sign in to Heimdall as its administrator
+      ansible.builtin.uri:
+        url: "{{ clone_heimdall_upload_url }}/authn/login"
+        method: POST
+        body_format: json
+        body:
+          email: "{{ clone_heimdall_upload_admin_email }}"
+          password: "{{ clone_heimdall_upload_admin_password.stdout }}"
+        status_code: [201]
+      register: clone_heimdall_upload_login
+      failed_when: false
+      no_log: true
+
+    # Not no_log, so the failure names its cause: the status alone.
+    - name: Stop when Heimdall refused the sign-in
+      when: clone_heimdall_upload_login.status != 201
+      ansible.builtin.fail:
+        msg: >-
+          Heimdall answered the administrator's sign-in with HTTP {{ clone_heimdall_upload_login.status }}
+          {{- (': the password of the administrator is no longer the one first boot made '
+               ~ '(podman secret ' ~ clone_heimdall_upload_admin_secret ~ '); make the account and its key '
+               ~ 'by hand (docs/guides/push-to-heimdall.md)')
+              if clone_heimdall_upload_login.status == 401 else '' }}; no key made
+
+    - name: Keep the session token
+      ansible.builtin.set_fact:
+        clone_heimdall_upload_auth: "Bearer {{ clone_heimdall_upload_login.json.accessToken }}"
+      no_log: true
+
+    - name: List Heimdall's users
+      ansible.builtin.uri:
+        url: "{{ clone_heimdall_upload_url }}/users"
+        headers:
+          Authorization: "{{ clone_heimdall_upload_auth }}"
+        status_code: [200]
+      register: clone_heimdall_upload_users
+      no_log: true
+
+    # Any domain: the account keeps its first email through a change of
+    # the box's domain.
+    - name: Find the upload account
+      ansible.builtin.set_fact:
+        clone_heimdall_upload_user: >-
+          {{ clone_heimdall_upload_users.json
+             | selectattr('email', 'match', (clone_heimdall_upload_local_part ~ '@') | regex_escape)
+             | first | default({}) }}
+
+    - name: Make the upload account
+      when: clone_heimdall_upload_user == {}
+      block:
+        - name: Make the account's password
+          ansible.builtin.command:
+            argv: [openssl, rand, -hex, "{{ clone_heimdall_upload_password_bytes }}"]
+          register: clone_heimdall_upload_random
+          changed_when: false
+          no_log: true
+
+        # Hex pairs each followed by "Q-", ending "Q-a0": every character
+        # class, and no run of four of one, as Heimdall's rules ask.
+        - name: Ask Heimdall to make the account
+          ansible.builtin.uri:
+            url: "{{ clone_heimdall_upload_url }}/users"
+            method: POST
+            headers:
+              Authorization: "{{ clone_heimdall_upload_auth }}"
+            body_format: json
+            body:
+              email: "{{ clone_heimdall_upload_email }}"
+              password: "{{ clone_heimdall_upload_password }}"
+              passwordConfirmation: "{{ clone_heimdall_upload_password }}"
+              firstName: "{{ clone_heimdall_upload_first_name }}"
+              lastName: "{{ clone_heimdall_upload_last_name }}"
+              role: user
+              creationMethod: local
+            status_code: [201]
+          register: clone_heimdall_upload_created
+          failed_when: false
+          changed_when: clone_heimdall_upload_created.status == 201
+          no_log: true
+          vars:
+            clone_heimdall_upload_password: >-
+              {{ clone_heimdall_upload_random.stdout | batch(2) | map('join') | join('Q-') ~ 'Q-a0' }}
+
+        - name: Stop when Heimdall did not make the account
+          when: clone_heimdall_upload_created.status != 201
+          ansible.builtin.fail:
+            msg: >-
+              Heimdall answered the new account {{ clone_heimdall_upload_email }} with HTTP
+              {{ clone_heimdall_upload_created.status }}; no key made
+
+        - name: Name the new account
+          ansible.builtin.set_fact:
+            clone_heimdall_upload_user: >-
+              {{ {'id': clone_heimdall_upload_created.json.id,
+                  'email': clone_heimdall_upload_created.json.email} }}
+
+    - name: Put the account in its group
+      when: clone_heimdall_upload_group | length > 0
+      ansible.builtin.import_tasks: group.yml
+
+    - name: Make the account's key
+      ansible.builtin.uri:
+        url: "{{ clone_heimdall_upload_url }}/apikeys"
+        method: POST
+        headers:
+          Authorization: "{{ clone_heimdall_upload_auth }}"
+        body_format: json
+        body:
+          userEmail: "{{ clone_heimdall_upload_user.email }}"
+          name: "{{ clone_heimdall_upload_key_name }}"
+          currentPassword: "{{ clone_heimdall_upload_admin_password.stdout }}"
+        status_code: [201]
+      register: clone_heimdall_upload_key
+      failed_when: false
+      changed_when: clone_heimdall_upload_key.status == 201
+      no_log: true
+
+    - name: Stop when Heimdall did not make the key
+      when: clone_heimdall_upload_key.status != 201
+      ansible.builtin.fail:
+        msg: >-
+          Heimdall answered the key for {{ clone_heimdall_upload_user.email }} with HTTP
+          {{ clone_heimdall_upload_key.status }}; no key made
+
+    - name: Keep the key as a podman secret
+      ansible.builtin.command:
+        argv:
+          - podman
+          - secret
+          - create
+          - --label
+          - "description=The API key of Heimdall's upload account, {{ clone_heimdall_upload_user.email }}"
+          - "{{ clone_heimdall_upload_key_secret }}"
+          - "-"
+        stdin: "{{ clone_heimdall_upload_key.json.apiKey }}"
+        stdin_add_newline: false
+      changed_when: true
+      no_log: true
+
+    - name: Report the account and where its key is
+      ansible.builtin.debug:
+        msg: >-
+          Heimdall's upload account is {{ clone_heimdall_upload_user.email }}; its API key is the
+          podman secret {{ clone_heimdall_upload_key_secret }}

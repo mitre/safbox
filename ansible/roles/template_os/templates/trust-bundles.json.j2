@@ -1,0 +1,20 @@
+{#- The record of the last run of the site CA bundles task group, as JSON:
+    each bundle installed, with its version, sha256 and number of
+    certificates, and each optional bundle skipped, with the reason and the
+    number of anchor files an earlier run installed for it, which stay. -#}
+{%- set ns = namespace(installed=[], skipped=[]) -%}
+{%- for bundle in template_os_trust_to_install -%}
+{%-   set ns.installed = ns.installed + [{
+        'name': bundle.name,
+        'version': bundle.version | default(''),
+        'sha256': bundle.sha256,
+        'certificates': template_os_trust_certs | selectattr('bundle', 'eq', bundle.name) | list | length}] -%}
+{%- endfor -%}
+{%- for bundle in template_os_trust_skipped -%}
+{%-   set ns.skipped = ns.skipped + [{
+        'name': bundle.name,
+        'version': bundle.version,
+        'reason': bundle.reason,
+        'anchors_kept': bundle.anchors_kept | length}] -%}
+{%- endfor -%}
+{{ {'installed': ns.installed, 'skipped': ns.skipped} | to_nice_json }}

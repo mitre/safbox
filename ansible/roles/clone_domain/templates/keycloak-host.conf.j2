@@ -1,0 +1,6 @@
+# {{ ansible_managed }}
+# Keycloak's name inside the pod, at the host's address on the pod's
+# network (host-gateway), where the TLS proxy answers on 443: the
+# application reaches Keycloak at the issuer URL the browser uses.
+[Pod]
+AddHost={{ clone_domain_keycloak_host }}:host-gateway

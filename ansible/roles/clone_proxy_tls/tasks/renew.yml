@@ -96,7 +96,7 @@
             msg: >-
               WARNING: the local CA {{ clone_proxy_tls_ca_cert }} expires on {{ clone_proxy_tls_renew_ca.not_after }},
               before the new certificate; clients stop trusting it then. Rotate the local CA
-              (docs/reference/services.md, "Rotating the local CA")
+              (docs/guides/own-certificates.md, "6. Replacing the local CA")
 
         - name: Read the served names
           ansible.builtin.import_tasks: names.yml

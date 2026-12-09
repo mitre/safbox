@@ -1,17 +1,9 @@
 ---
-# The first-boot play and its unit: task group safbox-base-1, imported by
-# tasks/main.yml, which applies its tag.
-
-# First boot is a local play run by the box's own ansible-core and its
-# collections (community.crypto for the proxy's certificate), which the
-# template_tools role installs; there is no network to fetch them then.
-- name: Refuse first boot without the box's ansible-core
-  ansible.builtin.assert:
-    that: safbox_tools_3 | default(true) | bool
-    fail_msg: >-
-      The first-boot play runs on the box's ansible-core and collections
-      (tools task group 3): leave safbox_tools_3 on.
-    quiet: true
+# The first-boot play and its unit: task group safbox-base-firstboot,
+# imported by tasks/main.yml, which applies its tag. First boot is a local
+# play run by the box's own ansible-core and its collections
+# (community.crypto for the proxy's certificate), which the template_tools
+# role installs; there is no network to fetch them then.
 
 - name: Install the packages first boot uses
   ansible.builtin.package:
@@ -30,8 +22,9 @@
     - "{{ safbox_state_dir }}"
 
 # It runs as root: root's alone to change. Only the play's YAML, its
-# configuration and the clone_ roles' YAML and the files they run
-# (grow_disk's script), so nothing else in the checkout reaches the
+# configuration and the clone_ roles' YAML, the files they use
+# (grow_disk's script, clone_domain's logos and Keycloak script) and the
+# templates they write, so nothing else in the checkout reaches the
 # image.
 - name: Create the first-boot play's directories
   ansible.builtin.file:
@@ -66,7 +59,7 @@
     mode: '0644'
   loop: >-
     {{ template_os_firstboot_roles_tree | selectattr('state', 'eq', 'file')
-       | selectattr('path', 'search', '[.]yml$|^[^/]+/files/') | list }}
+       | selectattr('path', 'search', '[.]yml$|^[^/]+/(files|templates)/') | list }}
   loop_control:
     label: "{{ safbox_firstboot_dir }}/roles/{{ item.path }}"
 

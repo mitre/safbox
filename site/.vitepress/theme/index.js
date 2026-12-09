@@ -1,4 +1,4 @@
-// The default VitePress theme with the MITRE SAF brand colours, plus the
+// The default VitePress theme with the MITRE SAF brand colors, plus the
 // start page's live service status.
 import DefaultTheme from 'vitepress/theme';
 import ServiceStatus from './ServiceStatus.vue';
