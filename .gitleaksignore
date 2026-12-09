@@ -1,0 +1,6 @@
+# Findings that are not secrets, by gitleaks fingerprint (commit:file:rule:line).
+#
+# The SHA-256 of Keycloak's logo (ansible/roles/clone_domain/files/firefox/keycloak-logo.svg)
+# in an older version of the validation profile; the generic rule reads a long hex value
+# next to the word "keycloak" as an API key.
+d8becc8d2034fb0901ec19415924636640136fe0:verify/profiles/safbox/controls/services.rb:generic-api-key:896

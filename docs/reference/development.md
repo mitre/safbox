@@ -262,8 +262,15 @@ Besides the build tools in the [Proxmox build guide](../guides/proxmox/build.md#
 
 - `pipx install pykickstart` for the kickstart lint. The versions the
   static suite is verified with are pinned in `tests/requirements.txt`
-- `pre-commit install` after cloning (gitleaks, shellcheck, packer fmt,
-  kickstart lint). If you also use beads, `bd init` sets `core.hooksPath`
+- `pre-commit install` after cloning. It installs two hooks: at each commit
+  the fast checks (gitleaks on the staged changes, shellcheck, packer fmt,
+  kickstart lint), and at each push the rest of the static suite (gitleaks
+  over the whole history, `tests/ansible/lint.sh`, and the documentation
+  site's build when `docs/` or `site/` changed), so a push fails here before
+  it fails in CI. The push hook needs the tools in `tests/requirements.txt`
+  on the `PATH` (activate their virtual environment) and Node.js for the
+  site. A finding that is not a secret goes in `.gitleaksignore` by its
+  fingerprint, with a comment saying what the value is. If you also use beads, `bd init` sets `core.hooksPath`
   to `.beads/hooks` and `pre-commit install` refuses to run. Unset the
   option, install, set it back, and append a chain to the beads shim:
 
@@ -272,6 +279,11 @@ Besides the build tools in the [Proxmox build guide](../guides/proxmox/build.md#
   cat >> .beads/hooks/pre-commit <<'EOF'
   if [ -x "$(git rev-parse --show-toplevel)/.git/hooks/pre-commit" ]; then
     "$(git rev-parse --show-toplevel)/.git/hooks/pre-commit" "$@" || exit $?
+  fi
+  EOF
+  cat >> .beads/hooks/pre-push <<'EOF'
+  if [ -x "$(git rev-parse --show-toplevel)/.git/hooks/pre-push" ]; then
+    "$(git rev-parse --show-toplevel)/.git/hooks/pre-push" "$@" || exit $?
   fi
   EOF
   ```
