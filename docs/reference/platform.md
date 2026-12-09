@@ -13,7 +13,7 @@
 ## One image for each supported hypervisor
 
 The template is built and gated on Proxmox. It carries what it needs to
-boot and be customised on vSphere as well, so one sealed image can be
+boot and be customized on vSphere as well, so one sealed image can be
 exported for both. Exporting it (an OVA) and moving its disk to vSphere's
 PVSCSI controller are later steps; until a vSphere host proves them, the
 vSphere side is untested. What is in the image for vSphere already:

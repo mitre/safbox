@@ -29,7 +29,7 @@
       {{ ((clone_domain_deploy_raw.content | b64decode | from_yaml) or {})
          if clone_domain_deploy_raw is not skipped else {} }}
 
-# A misspelt key would otherwise be ignored and the box would come up on
+# A misspelled key would otherwise be ignored and the box would come up on
 # the default domain without a word.
 - name: Refuse a deploy file that is not a mapping of known settings
   ansible.builtin.assert:

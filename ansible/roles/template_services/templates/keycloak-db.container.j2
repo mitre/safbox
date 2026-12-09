@@ -38,7 +38,7 @@ NoNewPrivileges=true
 Restart=always
 # Started only once first boot has made the secret it reads.
 {{ secret_conditions(['keycloak-db']) -}}
-# The first start initialises the database and waits for a healthy check.
+# The first start initializes the database and waits for a healthy check.
 TimeoutStartSec=300
 
 [Install]

@@ -33,7 +33,8 @@ The design is recorded in [docs/adrs/0001-safbox-appliance-pipeline.md](docs/adr
 
 ## Two ways to use it
 
-- **Deploy the image.** See `docs/deploy.md` (arrives with the release gate).
+- **Deploy the image.** See
+  [Deploying a clone](docs/guides/deploy-a-clone.md).
 - **Build the image.** Follow the
   [Proxmox build guide](docs/guides/proxmox/build.md); the
   [reference pages](docs/reference/platform.md) describe the result. The build is
@@ -48,16 +49,16 @@ outside-in validation) turns it into a sealed SAFBox base.
 Every push runs the static suite and secret scan in CI (see
 [Developing SAFBox](docs/reference/development.md)).
 
-## Licences
+## Licenses
 
 SAFBox is licensed as described in [LICENSE.md](LICENSE.md). The software it
-bundles keeps its own licences:
+bundles keeps its own licenses:
 
-| Component | Licence |
+| Component | License |
 |---|---|
 | Heimdall, Vulcan, SAF CLI (MITRE) | Apache License 2.0 |
 | Keycloak | Apache License 2.0 |
-| Bouncy Castle FIPS jars (used by Keycloak) | Bouncy Castle Licence (MIT) |
+| Bouncy Castle FIPS jars (used by Keycloak) | Bouncy Castle License (MIT) |
 | MITRE RHEL 10 STIG baseline profile | Apache License 2.0 |
 | CINC Auditor | Apache License 2.0 |
 | podman | Apache License 2.0 |
@@ -67,21 +68,21 @@ bundles keeps its own licences:
 | VitePress (the documentation site's runtime) | MIT |
 | nginx | BSD 2-Clause |
 | PostgreSQL | PostgreSQL Licence |
-| Rocky Linux / AlmaLinux | their distributions' licences |
+| Rocky Linux / AlmaLinux | their distributions' licenses |
 | Container base images of Heimdall, Vulcan, Keycloak and the TLS proxy | Red Hat Universal Base Image (UBI) 9 End User License Agreement, which allows redistribution |
-| Container image of the three databases (sclorg PostgreSQL 18 on CentOS Stream 9) | the free-software licences of its CentOS Stream packages (PostgreSQL Licence, OpenSSL's Apache License 2.0, GPL and others), which allow redistribution |
+| Container image of the three databases (sclorg PostgreSQL 18 on CentOS Stream 9) | the free-software licenses of its CentOS Stream packages (PostgreSQL Licence, OpenSSL's Apache License 2.0, GPL and others), which allow redistribution |
 
 **HashiCorp Packer is the one source-available component**, under the
 Business Source License 1.1 (licensor IBM). Its Additional Use Grant
 permits production use except offering Packer to third parties as a hosted or embedded product that
 competes with the licensor's paid versions. SAFBox is free, is not a
-Packer service, and ships the unmodified binary with its licence at
+Packer service, and ships the unmodified binary with its license at
 `/usr/local/share/licenses/packer/LICENSE.txt`. A distributor who does not
 want to ship BSL software sets `safbox_tools_packer: false`; the image then
-contains no Packer. Re-check the licence on every Packer version bump.
+contains no Packer. Re-check the license on every Packer version bump.
 
-Some components carry more than one licence: community.crypto has files
+Some components carry more than one license: community.crypto has files
 under Apache-2.0, BSD-2-Clause, BSD-3-Clause and PSF-2.0 beside its GPL;
-the SAF CLI's npm dependencies keep their own licences, each in its
+the SAF CLI's npm dependencies keep their own licenses, each in its
 package under `/usr/local/lib/saf-cli/node_modules`; each Ansible collection
-carries its licence files in its install directory.
+carries its license files in its install directory.

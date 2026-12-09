@@ -434,7 +434,7 @@ three options:
    build then never relies on the workstation's HTTP server. The rendered
    kickstart contains the build user's public key but no secret.
 3. **Kickstart on a second CD.** Anaconda loads `ks.cfg` from any volume
-   labelled `OEMDRV` without a kernel argument. Packer can build and attach
+   labeled `OEMDRV` without a kernel argument. Packer can build and attach
    such an ISO, but on Proxmox that means uploading it to an ISO storage,
    which needs the `Datastore.AllocateTemplate` privilege the least-privilege
    token deliberately lacks. Grant it on a dedicated ISO storage if you take

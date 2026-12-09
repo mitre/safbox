@@ -93,7 +93,7 @@
             group: root
             mode: '0644'
 
-    # First boot keeps its earlier behaviour for a certificate that does
+    # First boot keeps its earlier behavior for a certificate that does
     # not verify (a local CA left from another domain): it is served and
     # not trusted, and trust.yml says why.
     - name: Make the server certificate

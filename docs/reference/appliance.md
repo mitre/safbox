@@ -89,8 +89,8 @@ Three switches have a caveat:
   choice: switching it off tells whether a fault comes from the STIG, and
   a box built without it fails validation.
 - `safbox_tools_packer: false` suits a distributor who does not want to
-  ship Packer's Business Source License; see the licence note in the
-  [README](https://github.com/mitre/safbox#licences). Ansible has no
+  ship Packer's Business Source License; see the license note in the
+  [README](https://github.com/mitre/safbox#licenses). Ansible has no
   switch: first boot is an Ansible play run by the box's own ansible-core
   and collections.
 - `safbox_services_vulcan: false` runs Heimdall alone on a host short of

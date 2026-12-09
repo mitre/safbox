@@ -76,12 +76,12 @@ safbox_site_config_ca_bundles: true  # site CA bundles in the system trust store
 safbox_base_update: true    # update every installed package, rebooting when needed
 safbox_base_greeting: true  # the SAF login greeting (message of the day)
 safbox_base_safuser: true   # safuser: first-boot account with password and key login, sudo that asks for its password
-safbox_base_admin: true     # admin (cloud-init's default user): no password, so no ageing; not on the login screen
+safbox_base_admin: true     # admin (cloud-init's default user): no password, so no aging; not on the login screen
 
 # tools (Ansible, safbox-tools-ansible, has no switch: first boot runs on it)
 safbox_tools_cinc_auditor: true  # CINC Auditor
 safbox_tools_saf_cli: true       # SAF CLI on the distribution's Node.js
-safbox_tools_packer: true        # HashiCorp Packer (BSL 1.1; see the licence note in README.md)
+safbox_tools_packer: true        # HashiCorp Packer (BSL 1.1; see the license note in README.md)
 
 # services (each long-running service is one group; the proxy fronts the
 # applications whose groups are on)
@@ -534,7 +534,7 @@ safbox_hardening_lockdown:
 # checksum is the one in packer_<version>_SHA256SUMS, whose detached
 # signature verifies against HashiCorp's release key, and was verified
 # against a download. Packer is under the Business Source License 1.1; see
-# the licence note in README.md before redistributing an image with this
+# the license note in README.md before redistributing an image with this
 # group on.
 safbox_tool_packer:
   version: 1.16.1

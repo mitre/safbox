@@ -24,7 +24,7 @@ end
 control 'safbox-os-3' do
   impact 1.0
   title 'The console boots to the interface the image was built for'
-  desc 'A SAFBox is headless unless it was built with the desktop: no display manager, booting to the text console. A desktop SAFBox boots to the GNOME login screen, which shows the SAF logo, and gives every new user the SAF wallpaper, profile picture and terminal palette, and Firefox in the dash beside the distribution\'s default favourites, as defaults the user can change.'
+  desc 'A SAFBox is headless unless it was built with the desktop: no display manager, booting to the text console. A desktop SAFBox boots to the GNOME login screen, which shows the SAF logo, and gives every new user the SAF wallpaper, profile picture and terminal palette, and Firefox in the dash beside the distribution\'s default favorites, as defaults the user can change.'
 
   if input('desktop')
     describe package('gdm') do
@@ -76,7 +76,7 @@ control 'safbox-os-3' do
       its(["org/gnome/Ptyxis/Profiles/#{terminal_profile}", 'palette']) { should eq "'saf'" }
     end
 
-    # The dash: GNOME Shell's default favourites on EL10, in order, with the
+    # The dash: GNOME Shell's default favorites on EL10, in order, with the
     # RPM Firefox's desktop file first (the default names only the Flatpak's).
     favorites = %w[firefox.desktop org.mozilla.Firefox.desktop org.gnome.Calendar.desktop
                    org.gnome.Nautilus.desktop org.gnome.Software.desktop org.gnome.Ptyxis.desktop

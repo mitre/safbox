@@ -334,10 +334,10 @@ reason:
 These stay on, because on a box in SAFBox's own state they change
 nothing and none of them touches `admin`:
 
-- RHEL-10-600110 and 600270 set the ageing of existing accounts that
+- RHEL-10-600110 and 600270 set the aging of existing accounts that
   have a password: at most 60 days, at least one. `safuser` already has
   both when first boot creates it, and `admin` has no password, so its
-  ageing stays off ([Accounts](accounts.md#admin)).
+  aging stays off ([Accounts](accounts.md#admin)).
 - RHEL-10-400230 removes and reinstalls cronie when the permissions of
   the cron files differ from the package's; on SAFBox they do not.
 

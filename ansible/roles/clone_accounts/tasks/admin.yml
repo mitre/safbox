@@ -9,8 +9,8 @@
 #     acts only when a deployment's own users list gave it a password.
 #   - The STIG's 60-day maximum password age, with no last-change date
 #     and no inactivity (chage -d -1 -M 60 -I -1). It has no password, so
-#     there is nothing to age: an empty last-change date turns ageing off
-#     (shadow(5)). Ageing a password it does not have would expire it on
+#     there is nothing to age: an empty last-change date turns aging off
+#     (shadow(5)). Aging a password it does not have would expire it on
 #     day 61, and sshd then refuses even its key login, demanding a change
 #     it cannot make. If it is ever given a password, that sets the date,
 #     and the 60 days apply from then. chage sets all three, and only when
@@ -66,7 +66,7 @@
 - name: Settle the account
   when: clone_accounts_admin_name not in ['', 'root'] and getent_passwd[clone_accounts_admin_name] is not none
   block:
-    - name: Read its password field and ageing
+    - name: Read its password field and aging
       ansible.builtin.getent:
         database: shadow
         key: "{{ clone_accounts_admin_name }}"
@@ -95,10 +95,10 @@
           WARNING: {{ clone_accounts_admin_name }} had a password, from the deployment's own user data;
           removed it: {{ clone_accounts_admin_name }} logs in with its SSH key only
 
-    # Empty last change and inactivity, maximum 60: no ageing until it has a
+    # Empty last change and inactivity, maximum 60: no aging until it has a
     # password, never disabled. Removing a password above sets the last
     # change, so that always runs this too.
-    - name: Set its password ageing
+    - name: Set its password aging
       when: >-
         clone_accounts_admin_has_password
         or clone_accounts_admin_ageing != (':' ~ clone_accounts_admin_max_days ~ ':')

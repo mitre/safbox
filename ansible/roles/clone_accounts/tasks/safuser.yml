@@ -15,7 +15,7 @@
 # uses, as passwd would, and reaches chpasswd on its standard input, never
 # in a process argument; every task that holds it is no_log. The password
 # is not expired, so the first login does not force a change; from then on
-# it follows the STIG's ageing that useradd takes from /etc/login.defs (60
+# it follows the STIG's aging that useradd takes from /etc/login.defs (60
 # days at most, then 35 inactive), and pam_faillock can lock the account
 # until admin releases it (faillock --user safuser --reset).
 #

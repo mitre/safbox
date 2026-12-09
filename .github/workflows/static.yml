@@ -4,7 +4,7 @@
 #
 # Every input is pinned: actions by commit SHA, downloads by version and
 # sha256, Python tools in tests/requirements.txt, Packer plugins by the
-# required_plugins block in packer/build.pkr.hcl (packer init honours it).
+# required_plugins block in packer/build.pkr.hcl (packer init honors it).
 name: static
 
 on:

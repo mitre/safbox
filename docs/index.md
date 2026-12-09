@@ -68,7 +68,7 @@ Log in over SSH (or at the console) and the SAF tools are on your path:
 
 - CINC Auditor (InSpec) scans a system against a profile.
 - The SAF CLI converts other scanners' output to the Heimdall Data
-  Format, summarises scans and gates on them.
+  Format, summarizes scans and gates on them.
 - Ansible runs a hardening role, such as an Ansible Lockdown STIG role,
   against a host.
 - Packer builds machine images, the way this SAFBox was built.

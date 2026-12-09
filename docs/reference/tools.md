@@ -6,7 +6,7 @@ The `template_tools` role installs each tool at a pinned version;
 | Tool | What it is for |
 |---|---|
 | CINC Auditor (InSpec) | scans a system against a profile |
-| SAF CLI | converts other scanners' output to the Heimdall Data Format, summarises scans, gates on thresholds |
+| SAF CLI | converts other scanners' output to the Heimdall Data Format, summarizes scans, gates on thresholds |
 | Ansible | `ansible-core` with the collections the Ansible Lockdown roles use, to run a hardening role against a host |
 | Packer | builds machine images, the way SAFBox was built |
 

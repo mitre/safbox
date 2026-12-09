@@ -1,6 +1,6 @@
 # gitleaks configuration, so no secret is ever committed. Extends the
 # default rules with Proxmox API token secrets: a bare UUID has no
-# recognisable prefix, and the generic rule only flags it when its entropy
+# recognizable prefix, and the generic rule only flags it when its entropy
 # happens to clear the threshold. These rules match on the context instead.
 title = "SAFBox gitleaks configuration"
 

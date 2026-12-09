@@ -31,14 +31,14 @@ them to a file Heimdall reads.
 
 ## 3. Look at the results
 
-`saf view summary -i rhel9-stig.json` summarises the scan in the
+`saf view summary -i rhel9-stig.json` summarizes the scan in the
 terminal. For the full picture, upload the file to Heimdall: open
 `https://heimdall.safbox.internal/`, sign in, and upload `rhel9-stig.json`.
 Heimdall shows each requirement, what was tested and why it passed or
 failed.
 
 To upload from a script or a pipeline instead, use a Heimdall API key:
-[Make a Heimdall API key](add-a-user.md#_6-make-a-heimdall-api-key).
+[Push data to Heimdall over the API](push-to-heimdall.md).
 
 ## 4. Gate on the results (optional)
 

@@ -91,7 +91,7 @@
 # admin, cloud-init's default user, is the deployer's key-only account for
 # deploying and automation. cloud-init creates it with passwordless sudo
 # and a locked password; on each clone's first boot the clone_accounts role
-# (run for admin when safbox_base_admin is on) exempts it from password ageing
+# (run for admin when safbox_base_admin is on) exempts it from password aging
 # (the STIG's 60 days would otherwise end its key login) and hides it from
 # the desktop login screen. The switch only reaches the play (vars.yml);
 # this role has no task of its own for it.

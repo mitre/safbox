@@ -19,7 +19,7 @@ units follow Keycloak's server guides and say so in their comments.
 |---|---|---|
 | Heimdall `server`: `image mitre/heimdall2:release-latest` | the same image pinned by digest (`safbox_image_heimdall`), `heimdall.container` | a retagged image cannot change what ships |
 | Heimdall `server`: `restart: unless-stopped` | `Restart=always` | systemd's nearest: it restarts the container whenever it exits, and a unit stopped with `systemctl stop` stays stopped, as `unless-stopped` does |
-| Heimdall `server`: `NODE_ENV=production` | the same | same behaviour |
+| Heimdall `server`: `NODE_ENV=production` | the same | same behavior |
 | Heimdall `server`: `DATABASE_HOST=database` | `DATABASE_HOST=127.0.0.1` | the pod shares one network namespace with its database |
 | Heimdall `server`: `DATABASE_USERNAME` unset (postgres) | `DATABASE_USERNAME`, Heimdall's own role | it signs in as a role that owns its database, not as the superuser |
 | Heimdall `server`: `DATABASE_PASSWORD`, `env_file .env` | podman secrets first boot makes (`DATABASE_PASSWORD`, `JWT_SECRET`, `API_KEY_SECRET`, `ADMIN_PASSWORD`), each an environment variable (`Secret=`); `JWT_EXPIRE_TIME`, which upstream's setup script asks for, and `EXTERNAL_URL`, the proxy's name for Heimdall, set in the unit | no secret in the template; `podman inspect` masks them |
@@ -33,13 +33,13 @@ units follow Keycloak's server guides and say so in their comments.
 | Heimdall `database`: `volumes ./data` | the `heimdall-db` named volume | kept under podman's storage, created on the first start after first boot |
 | Heimdall `database`: `POSTGRES_DB`, `PGDATA` | `POSTGRESQL_DATABASE`, the same name; the image sets its own data path | the sclorg image names its variables and data path itself; same database name |
 | Heimdall `database`: `POSTGRES_PASSWORD=${DATABASE_PASSWORD}` | `POSTGRESQL_PASSWORD` from the database password secret, which Heimdall reads too, with `POSTGRESQL_USER` | Heimdall's own role, not postgres |
-| Heimdall `database`: `expose "5432"` | reachable inside the pod only | same behaviour: only the application reaches its database |
+| Heimdall `database`: `expose "5432"` | reachable inside the pod only | same behavior: only the application reaches its database |
 | Heimdall: the project's default network | the `heimdall` network, the pod alone on it | no other container reaches its database |
 | Heimdall `nginx` | the TLS proxy, `safbox-proxy.container` (below) | one TLS proxy for every application |
 | Vulcan `web`: image built from the Dockerfile | the published release image, pinned by digest (`safbox_image_vulcan`), `vulcan.container` | pulled and pinned like every other image, instead of building Vulcan from source at image build |
 | Vulcan `web`: `restart: unless-stopped` | `Restart=always` | as for Heimdall |
 | Vulcan `web`: `DATABASE_URL` with the password | `DATABASE_HOST=127.0.0.1`, `POSTGRES_USER` and `POSTGRES_PASSWORD`, which `config/database.yml` reads; the user is Vulcan's own role | the pod shares one network namespace; not the superuser |
-| Vulcan `web`: `NODE_ENV=production` | the same | same behaviour |
+| Vulcan `web`: `NODE_ENV=production` | the same | same behavior |
 | Vulcan `web`: `RAILS_FORCE_SSL` | `true` | the proxy terminates HTTPS and sends `X-Forwarded-Proto`, as upstream's proxy profiles do |
 | Vulcan `web`: `env_file .env` | secrets: podman secrets first boot makes (`setup-docker-secrets.sh`'s four and the administrator's password), each an environment variable; settings: `template_services_vulcan_settings` | no secret in the template; `podman inspect` masks them; Vulcan reads its secrets from its environment, with no `.env` file in production |
 | Vulcan `web`: `ports 3000` (expose behind a proxy) | published by the `vulcan` pod on `127.0.0.1:3001` only | the port upstream suggests beside another service on 3000 (`VULCAN_PORT=3001`) |
@@ -49,10 +49,10 @@ units follow Keycloak's server guides and say so in their comments.
 | Vulcan `web`: no stop signal, so Docker's SIGTERM | `StopSignal=SIGINT` | Puma, PID 1, re-raises SIGTERM after its graceful stop and so exits 1; SIGINT is the same graceful stop and exits 0 |
 | Vulcan `db`: `image postgres:18-alpine` | the sclorg PostgreSQL 18 image, as Heimdall's (`vulcan-db.container`), with glibc's collations rather than musl's | Alpine's OpenSSL has no FIPS provider |
 | Vulcan `db`: `restart: unless-stopped` | `Restart=always` | as for Heimdall |
-| Vulcan `db`: `volumes vulcan_dbdata:/var/lib/postgresql` | the `vulcan-db` named volume | same behaviour: a named volume under podman's storage, created on the first start after first boot |
+| Vulcan `db`: `volumes vulcan_dbdata:/var/lib/postgresql` | the `vulcan-db` named volume | same behavior: a named volume under podman's storage, created on the first start after first boot |
 | Vulcan `db`: `POSTGRES_USER`, `POSTGRES_DB` (postgres, vulcan_production) | `POSTGRESQL_USER` and `POSTGRESQL_DATABASE` | Vulcan signs in as a role that owns `vulcan_production`, not as postgres |
 | Vulcan `db`: `POSTGRES_PASSWORD` | `POSTGRESQL_PASSWORD` from the database password secret, which Vulcan reads too | the sclorg image's variable; one secret that Vulcan and its database both read |
-| Vulcan `db`: `expose "5432"` | reachable inside the pod only | same behaviour: only the application reaches its database |
+| Vulcan `db`: `expose "5432"` | reachable inside the pod only | same behavior: only the application reaches its database |
 | Vulcan `db`: healthcheck `pg_isready`, every 30s, timeout 10s, 5 retries | `pg_isready` over the pod's loopback as Vulcan's role, the same timings, `Notify=healthy` | as for Heimdall's database |
 | Vulcan: the project's default network | the `vulcan` network, the pod alone on it | no other container reaches its database |
 | Vulcan `caddy` and `nginx` profiles | the TLS proxy (below) | one TLS proxy for every application |
@@ -242,8 +242,8 @@ it, and `cert_t` covers private keys too (`/etc/pki/tls/private`, for
 example). SAFBox accepts this because a container reaches only what its
 unit mounts, the units are the appliance's own, the only `cert_t` path
 any of them mounts is the public extracted store, and the proxy's private
-key lives in `/etc/safbox/tls`, labelled for its container alone.
-Relabelling the store for containers instead would change the label the
+key lives in `/etc/safbox/tls`, labeled for its container alone.
+Relabeling the store for containers instead would change the label the
 host's own programs rely on.
 
 ## Footprint
